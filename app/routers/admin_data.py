@@ -1,0 +1,364 @@
+import datetime
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from sqlalchemy import case, func, or_
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import AdminUser, ApiKey, BlockedIp, ScrapeLog
+from app.services import admin_users as admin_users_service
+from app.services import api_keys as api_keys_service
+from app.services import blocked_ips as blocked_ips_service
+from app.services import settings as settings_service
+from app.services.datatable import datatable_response, parse_datatable_params
+from app.services.uploads import save_branding_upload
+from app.session_auth import require_session_user
+
+router = APIRouter(prefix="/admin/data", tags=["admin-data"], dependencies=[Depends(require_session_user)])
+
+
+def _iso(value: datetime.datetime | None) -> str | None:
+    if not value:
+        return None
+    return value.isoformat() + ("Z" if value.tzinfo is None else "")
+
+
+# ---------- API keys ----------
+
+KEY_SORT_COLUMNS = ["id", "label", "prefix", "is_active", "created_at", "last_used_at"]
+
+
+@router.get("/keys")
+def keys_datatable(request: Request, db: Session = Depends(get_db)):
+    params = parse_datatable_params(request)
+    query = db.query(ApiKey)
+
+    if params["search_value"]:
+        like = f"%{params['search_value']}%"
+        query = query.filter(or_(ApiKey.label.ilike(like), ApiKey.prefix.ilike(like)))
+
+    records_total = db.query(ApiKey).count()
+    records_filtered = query.count()
+
+    if params["order_col_index"] is not None and params["order_col_index"] < len(KEY_SORT_COLUMNS):
+        col = getattr(ApiKey, KEY_SORT_COLUMNS[params["order_col_index"]])
+        query = query.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+    else:
+        query = query.order_by(ApiKey.id.desc())
+
+    rows = query.offset(params["start"]).limit(params["length"]).all()
+
+    data = [
+        {
+            "id": r.id,
+            "label": r.label or "-",
+            "prefix": r.prefix,
+            "is_active": r.is_active,
+            "created_at": _iso(r.created_at),
+            "last_used_at": _iso(r.last_used_at),
+            "revoked_at": _iso(r.revoked_at),
+        }
+        for r in rows
+    ]
+    return datatable_response(params["draw"], records_total, records_filtered, data)
+
+
+@router.post("/keys")
+def create_key(label: str = Form(""), db: Session = Depends(get_db)):
+    record, raw_key = api_keys_service.create_api_key(db, label.strip() or None)
+    return {"id": record.id, "label": record.label, "api_key": raw_key}
+
+
+@router.post("/keys/{key_id}/revoke")
+def revoke_key(key_id: int, db: Session = Depends(get_db)):
+    record = api_keys_service.revoke_api_key(db, key_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Key not found")
+    return {"ok": True}
+
+
+@router.delete("/keys/{key_id}")
+def delete_key(key_id: int, db: Session = Depends(get_db)):
+    if not api_keys_service.delete_api_key(db, key_id):
+        raise HTTPException(status_code=404, detail="Key not found")
+    return {"ok": True}
+
+
+# ---------- Admin users ----------
+
+USER_SORT_COLUMNS = ["id", "email", "name", "is_active", "created_at", "last_login_at"]
+
+
+@router.get("/users")
+def users_datatable(request: Request, db: Session = Depends(get_db)):
+    params = parse_datatable_params(request)
+    query = db.query(AdminUser)
+
+    if params["search_value"]:
+        like = f"%{params['search_value']}%"
+        query = query.filter(or_(AdminUser.email.ilike(like), AdminUser.name.ilike(like)))
+
+    records_total = db.query(AdminUser).count()
+    records_filtered = query.count()
+
+    if params["order_col_index"] is not None and params["order_col_index"] < len(USER_SORT_COLUMNS):
+        col = getattr(AdminUser, USER_SORT_COLUMNS[params["order_col_index"]])
+        query = query.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+    else:
+        query = query.order_by(AdminUser.id.asc())
+
+    rows = query.offset(params["start"]).limit(params["length"]).all()
+
+    data = [
+        {
+            "id": r.id,
+            "email": r.email,
+            "name": r.name or "-",
+            "is_active": r.is_active,
+            "created_at": _iso(r.created_at),
+            "last_login_at": _iso(r.last_login_at),
+        }
+        for r in rows
+    ]
+    return datatable_response(params["draw"], records_total, records_filtered, data)
+
+
+@router.post("/users")
+def create_user(
+    email: str = Form(...),
+    name: str = Form(""),
+    password: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    if len(password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    if admin_users_service.get_user_by_email(db, email):
+        raise HTTPException(status_code=400, detail="Email already registered")
+    record = admin_users_service.create_user(db, email, name.strip() or None, password)
+    return {"id": record.id, "email": record.email}
+
+
+@router.post("/users/{user_id}/toggle-active")
+def toggle_user_active(user_id: int, db: Session = Depends(get_db)):
+    record, error = admin_users_service.toggle_active(db, user_id)
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+    return {"ok": True, "is_active": record.is_active}
+
+
+@router.post("/users/{user_id}/reset-password")
+def reset_user_password(user_id: int, password: str = Form(...), db: Session = Depends(get_db)):
+    if len(password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    record = admin_users_service.set_password(db, user_id, password)
+    if not record:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"ok": True}
+
+
+@router.delete("/users/{user_id}")
+def delete_user(user_id: int, db: Session = Depends(get_db)):
+    ok, error = admin_users_service.delete_user(db, user_id)
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+    return {"ok": True}
+
+
+# ---------- Scrape logs ----------
+
+LOG_SORT_COLUMNS = {0: "id", 1: "url", 2: "status", 3: "duration_seconds", 4: "source", 5: "ip_address", 7: "created_at"}
+
+
+@router.get("/logs")
+def logs_datatable(request: Request, db: Session = Depends(get_db)):
+    params = parse_datatable_params(request)
+    query = db.query(ScrapeLog)
+
+    if params["search_value"]:
+        like = f"%{params['search_value']}%"
+        query = query.filter(or_(ScrapeLog.url.ilike(like), ScrapeLog.status.ilike(like)))
+
+    records_total = db.query(ScrapeLog).count()
+    records_filtered = query.count()
+
+    col_name = LOG_SORT_COLUMNS.get(params["order_col_index"])
+    if col_name:
+        col = getattr(ScrapeLog, col_name)
+        query = query.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+    else:
+        query = query.order_by(ScrapeLog.id.desc())
+
+    rows = query.offset(params["start"]).limit(params["length"]).all()
+
+    data = [
+        {
+            "id": r.id,
+            "url": r.url,
+            "status": r.status,
+            "duration_seconds": r.duration_seconds,
+            "extraction_method": r.extraction_method or "-",
+            "api_key_label": (r.api_key.label or r.api_key.prefix) if r.api_key else "-",
+            "source": r.source,
+            "ip_address": r.ip_address or "-",
+            "created_at": _iso(r.created_at),
+        }
+        for r in rows
+    ]
+    return datatable_response(params["draw"], records_total, records_filtered, data)
+
+
+@router.get("/logs/{log_id}")
+def log_detail(log_id: int, db: Session = Depends(get_db)):
+    record = db.query(ScrapeLog).filter(ScrapeLog.id == log_id).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Log not found")
+    return {
+        "id": record.id,
+        "url": record.url,
+        "status": record.status,
+        "duration_seconds": record.duration_seconds,
+        "extraction_method": record.extraction_method,
+        "error_message": record.error_message,
+        "api_key_label": (record.api_key.label or record.api_key.prefix) if record.api_key else None,
+        "source": record.source,
+        "ip_address": record.ip_address,
+        "ip_blocked": blocked_ips_service.is_blocked(db, record.ip_address) if record.ip_address else False,
+        "result_title": record.result_title,
+        "result_content": record.result_content,
+        "result_published_at": record.result_published_at,
+        "result_updated_at": record.result_updated_at,
+        "created_at": _iso(record.created_at),
+    }
+
+
+@router.post("/logs/{log_id}/block-ip")
+def block_ip_from_log(log_id: int, db: Session = Depends(get_db)):
+    record = db.query(ScrapeLog).filter(ScrapeLog.id == log_id).first()
+    if not record or not record.ip_address:
+        raise HTTPException(status_code=404, detail="No IP found on this log")
+    blocked_ips_service.block_ip(db, record.ip_address, reason=f"Blocked from log #{log_id}")
+    return {"ok": True, "ip_address": record.ip_address}
+
+
+# ---------- Site settings ----------
+
+@router.post("/settings")
+async def update_site_settings(
+    site_name: str = Form(""),
+    scrape_rate_limit_per_minute: int = Form(30),
+    logo: UploadFile | None = File(None),
+    favicon: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
+):
+    logo_path = None
+    favicon_path = None
+
+    try:
+        if logo is not None and logo.filename:
+            logo_path = await save_branding_upload(logo, "logo")
+        if favicon is not None and favicon.filename:
+            favicon_path = await save_branding_upload(favicon, "favicon")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    record = settings_service.update_settings(
+        db,
+        site_name=site_name or None,
+        logo_path=logo_path,
+        favicon_path=favicon_path,
+        scrape_rate_limit_per_minute=scrape_rate_limit_per_minute,
+    )
+    return {
+        "site_name": record.site_name,
+        "logo_path": record.logo_path,
+        "favicon_path": record.favicon_path,
+        "scrape_rate_limit_per_minute": record.scrape_rate_limit_per_minute,
+    }
+
+
+# ---------- Blocked IPs ----------
+
+BLOCKED_IP_SORT_COLUMNS = ["id", "ip_address", "reason", "created_at"]
+
+
+@router.get("/blocked-ips")
+def blocked_ips_datatable(request: Request, db: Session = Depends(get_db)):
+    params = parse_datatable_params(request)
+    query = db.query(BlockedIp)
+
+    if params["search_value"]:
+        like = f"%{params['search_value']}%"
+        query = query.filter(or_(BlockedIp.ip_address.ilike(like), BlockedIp.reason.ilike(like)))
+
+    records_total = db.query(BlockedIp).count()
+    records_filtered = query.count()
+
+    if params["order_col_index"] is not None and params["order_col_index"] < len(BLOCKED_IP_SORT_COLUMNS):
+        col = getattr(BlockedIp, BLOCKED_IP_SORT_COLUMNS[params["order_col_index"]])
+        query = query.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+    else:
+        query = query.order_by(BlockedIp.id.desc())
+
+    rows = query.offset(params["start"]).limit(params["length"]).all()
+
+    data = [
+        {"id": r.id, "ip_address": r.ip_address, "reason": r.reason or "-", "created_at": _iso(r.created_at)}
+        for r in rows
+    ]
+    return datatable_response(params["draw"], records_total, records_filtered, data)
+
+
+@router.post("/blocked-ips")
+def create_blocked_ip(ip_address: str = Form(...), reason: str = Form(""), db: Session = Depends(get_db)):
+    ip_address = ip_address.strip()
+    if not ip_address:
+        raise HTTPException(status_code=400, detail="IP address is required")
+    record = blocked_ips_service.block_ip(db, ip_address, reason.strip() or None)
+    return {"id": record.id, "ip_address": record.ip_address}
+
+
+@router.delete("/blocked-ips/{block_id}")
+def delete_blocked_ip(block_id: int, db: Session = Depends(get_db)):
+    if not blocked_ips_service.unblock_ip(db, block_id):
+        raise HTTPException(status_code=404, detail="Not found")
+    return {"ok": True}
+
+
+# ---------- Dashboard stats ----------
+
+@router.get("/dashboard/stats")
+def dashboard_stats(request: Request, db: Session = Depends(get_db)):
+    qp = request.query_params
+    date_from = qp.get("from")
+    date_to = qp.get("to")
+
+    query = db.query(ScrapeLog)
+    if date_from:
+        query = query.filter(ScrapeLog.created_at >= f"{date_from} 00:00:00")
+    if date_to:
+        query = query.filter(ScrapeLog.created_at <= f"{date_to} 23:59:59")
+
+    total = query.count()
+    success = query.filter(ScrapeLog.status == "success").count()
+    failure = query.filter(ScrapeLog.status.in_(["error", "blocked", "rate_limited"])).count()
+
+    day_col = func.date(ScrapeLog.created_at)
+
+    rows = (
+        query.with_entities(
+            day_col.label("day"),
+            func.count(ScrapeLog.id).label("total"),
+            func.sum(case((ScrapeLog.status == "success", 1), else_=0)).label("success"),
+            func.sum(case((ScrapeLog.status != "success", 1), else_=0)).label("failure"),
+        )
+        .group_by(day_col)
+        .order_by(day_col.asc())
+        .all()
+    )
+
+    series = [
+        {"date": str(r.day), "total": int(r.total), "success": int(r.success or 0), "failure": int(r.failure or 0)}
+        for r in rows
+    ]
+
+    return {"total": total, "success": success, "failure": failure, "series": series}

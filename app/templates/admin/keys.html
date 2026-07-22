@@ -1,0 +1,69 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}API Keys — {{ site.site_name }}{% endblock %}
+{% block page_title %}API Keys{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>API Keys</h1>
+    <p>Manage API keys to access the /scrape endpoint. Keys are shown only once when created.</p>
+  </div>
+</div>
+
+<div class="search-bar-row">
+  <div class="search-bar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <input id="keysSearch" type="text" placeholder="Search label or prefix..." />
+  </div>
+  <button class="btn btn-primary" id="btnNewKey" type="button">+ Create New Key</button>
+</div>
+
+<div class="card">
+  <div class="table-scroll">
+    <table id="keysTable" class="dt" style="width:100%">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Label</th>
+          <th>Prefix</th>
+          <th>Status</th>
+          <th>Created</th>
+          <th>Last Used</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalNewKey">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Create New API Key</h3>
+      <button class="modal-close" data-close-modal="modalNewKey" type="button">&times;</button>
+    </div>
+    <form id="formNewKey">
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="newKeyLabel">Label (optional)</label>
+          <input id="newKeyLabel" name="label" type="text" placeholder="e.g. postman-test" />
+        </div>
+        <div id="rawKeyWrap" style="display:none;">
+          <div class="form-hint">Save this key now — it won't be shown again.</div>
+          <div class="raw-key-box" id="rawKeyBox"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" type="button" data-close-modal="modalNewKey">Close</button>
+        <button class="btn btn-primary" id="btnGenerate" type="submit">Generate</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/admin/keys.js"></script>
+{% endblock %}

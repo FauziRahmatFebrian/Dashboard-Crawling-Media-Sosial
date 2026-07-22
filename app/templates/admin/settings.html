@@ -1,0 +1,56 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Settings — {{ site.site_name }}{% endblock %}
+{% block page_title %}Settings{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Website Settings</h1>
+    <p>Set the website name, logo, and favicon shown across the admin panel & webview.</p>
+  </div>
+</div>
+
+<div class="card" style="max-width:520px;">
+  <form id="formSettings">
+    <div class="form-group">
+      <label for="siteName">Website Name</label>
+      <input id="siteName" type="text" value="{{ site.site_name }}" required />
+    </div>
+
+    <div class="form-group">
+      <label>Current Logo</label>
+      <div style="display:flex; align-items:center; gap:12px;">
+        <div class="brand-mark" style="width:48px;height:48px;">
+          {% if site.logo_path %}<img src="{{ site.logo_path }}" alt="logo" id="currentLogoImg" />{% else %}<span id="currentLogoImg">{{ (site.site_name[0] if site.site_name else "E")|upper }}</span>{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="logoFile">Change Logo</label>
+      <input id="logoFile" type="file" accept=".png,.jpg,.jpeg,.svg,.webp" />
+      <div class="form-hint">PNG/JPG/SVG/WEBP, max 2MB.</div>
+    </div>
+
+    <div class="form-group">
+      <label for="faviconFile">Change Favicon</label>
+      <input id="faviconFile" type="file" accept=".png,.ico,.svg" />
+      <div class="form-hint">PNG/ICO/SVG, max 2MB.</div>
+    </div>
+
+    <div class="nav-divider" style="margin: 20px 0;"></div>
+
+    <div class="form-group">
+      <label for="scrapeRateLimit">/scrape API Rate Limit (per API key, per minute)</label>
+      <input id="scrapeRateLimit" type="text" inputmode="numeric" value="{{ site.scrape_rate_limit_per_minute }}" required />
+      <div class="form-hint">Maximum /scrape calls per API key per minute (also applies to Playground, since it calls /scrape directly). Requests over the limit are rejected (429).</div>
+    </div>
+
+    <button class="btn btn-primary" type="submit">Save Changes</button>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/admin/settings.js"></script>
+{% endblock %}

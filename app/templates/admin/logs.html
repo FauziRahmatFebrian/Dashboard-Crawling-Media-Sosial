@@ -1,0 +1,118 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Scan Logs — {{ site.site_name }}{% endblock %}
+{% block page_title %}Scan Logs{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Scan Logs</h1>
+    <p>History of /scrape calls: duration, status, caller IP, and result/error details.</p>
+  </div>
+</div>
+
+<div class="search-bar-row">
+  <div class="search-bar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <input id="logsSearch" type="text" placeholder="Search URL or status..." />
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-scroll">
+    <table id="logsTable" class="dt" style="width:100%">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>URL</th>
+          <th>Status</th>
+          <th>Duration</th>
+          <th>Source</th>
+          <th>IP</th>
+          <th>API Key</th>
+          <th>Time</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalLogDetail">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h3>Scan Detail</h3>
+      <button class="modal-close" data-close-modal="modalLogDetail" type="button">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="detail-grid">
+        <div>
+          <div class="detail-label">Status</div>
+          <div class="detail-value" id="dStatus"></div>
+        </div>
+        <div>
+          <div class="detail-label">Duration</div>
+          <div class="detail-value" id="dDuration"></div>
+        </div>
+        <div>
+          <div class="detail-label">Extraction Method</div>
+          <div class="detail-value" id="dMethod"></div>
+        </div>
+        <div>
+          <div class="detail-label">API Key</div>
+          <div class="detail-value" id="dApiKey"></div>
+        </div>
+        <div>
+          <div class="detail-label">Caller IP</div>
+          <div class="detail-value" id="dIp"></div>
+        </div>
+        <div>
+          <div class="detail-label">Source</div>
+          <div class="detail-value" id="dSource"></div>
+        </div>
+        <div class="full">
+          <div class="detail-label">URL</div>
+          <div class="detail-value" id="dUrl" style="word-break:break-all;"></div>
+        </div>
+        <div class="full">
+          <div class="detail-label">Time</div>
+          <div class="detail-value" id="dCreated"></div>
+        </div>
+      </div>
+
+      <div id="dErrorWrap" style="display:none; margin-bottom:14px;">
+        <div class="detail-label" style="margin-bottom:6px;">Error Message</div>
+        <div class="error-box" id="dError"></div>
+      </div>
+
+      <div id="dResultWrap" style="display:none;">
+        <div class="detail-grid">
+          <div class="full">
+            <div class="detail-label">Title</div>
+            <div class="detail-value" id="dTitle"></div>
+          </div>
+          <div>
+            <div class="detail-label">Published</div>
+            <div class="detail-value" id="dPublished"></div>
+          </div>
+          <div>
+            <div class="detail-label">Updated</div>
+            <div class="detail-value" id="dUpdated"></div>
+          </div>
+        </div>
+        <div class="detail-label" style="margin-bottom:6px;">Content</div>
+        <pre id="dContent" style="white-space:pre-wrap; word-break:break-word; font-family:inherit; font-size:13px; line-height:1.6; max-height:280px; overflow-y:auto; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; margin:0;"></pre>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-danger-soft" type="button" id="btnBlockThisIp">Block This IP</button>
+      <button class="btn btn-outline" type="button" data-close-modal="modalLogDetail">Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/admin/logs.js"></script>
+{% endblock %}

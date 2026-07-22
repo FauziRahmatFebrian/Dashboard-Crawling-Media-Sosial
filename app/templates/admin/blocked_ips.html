@@ -1,0 +1,67 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Blocked IPs — {{ site.site_name }}{% endblock %}
+{% block page_title %}Blocked IPs{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Blocked IPs</h1>
+    <p>Blocked IPs cannot call the /scrape endpoint at all, even with a valid API key.</p>
+  </div>
+</div>
+
+<div class="search-bar-row">
+  <div class="search-bar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <input id="blockedSearch" type="text" placeholder="Search IP or reason..." />
+  </div>
+  <button class="btn btn-primary" id="btnBlockIp" type="button">+ Block IP</button>
+</div>
+
+<div class="card">
+  <div class="table-scroll">
+    <table id="blockedTable" class="dt" style="width:100%">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>IP Address</th>
+          <th>Reason</th>
+          <th>Blocked Since</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalBlockIp">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Block IP</h3>
+      <button class="modal-close" data-close-modal="modalBlockIp" type="button">&times;</button>
+    </div>
+    <form id="formBlockIp">
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="blockIpAddress">IP Address</label>
+          <input id="blockIpAddress" type="text" required placeholder="e.g. 103.10.20.30" />
+        </div>
+        <div class="form-group">
+          <label for="blockIpReason">Reason (optional)</label>
+          <input id="blockIpReason" type="text" placeholder="e.g. suspicious traffic" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" type="button" data-close-modal="modalBlockIp">Cancel</button>
+        <button class="btn btn-primary" type="submit">Block</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/admin/blocked_ips.js"></script>
+{% endblock %}

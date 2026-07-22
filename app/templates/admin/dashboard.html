@@ -1,0 +1,51 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Dashboard — {{ site.site_name }}{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Dashboard</h1>
+    <p>Overview of /scrape API usage.</p>
+  </div>
+</div>
+
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-label">Total Scans</div>
+    <div class="stat-value" id="statTotal">-</div>
+  </div>
+  <div class="stat-card stat-success">
+    <div class="stat-label">Success</div>
+    <div class="stat-value" id="statSuccess">-</div>
+  </div>
+  <div class="stat-card stat-danger">
+    <div class="stat-label">Failed</div>
+    <div class="stat-value" id="statFailure">-</div>
+  </div>
+</div>
+
+<div class="card chart-card">
+  <div class="table-toolbar" style="margin-bottom: 16px;">
+    <div>
+      <h3 style="margin:0 0 2px; font-size:15px;">Total Hits Chart</h3>
+      <p style="margin:0; font-size:12.5px; color:var(--muted);">Number of /scrape calls per day</p>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <input type="date" id="dateFrom" class="date-input" />
+      <span style="color:var(--muted); font-size:13px;">to</span>
+      <input type="date" id="dateTo" class="date-input" />
+      <button class="btn btn-outline btn-sm" id="btnApplyRange" type="button">Apply</button>
+    </div>
+  </div>
+  <div style="position:relative; height:280px;">
+    <canvas id="hitsChart"></canvas>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="/static/admin/dashboard.js"></script>
+{% endblock %}

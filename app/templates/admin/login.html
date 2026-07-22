@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — {{ site.site_name }}</title>
+  {% if site.favicon_path %}<link rel="icon" href="{{ site.favicon_path }}" />{% endif %}
+  <link rel="stylesheet" href="/static/admin.css" />
+  <style>
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 380px;
+      padding: 32px;
+    }
+    .login-brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 22px;
+      text-align: center;
+    }
+    .login-brand .brand-mark { width: 48px; height: 48px; font-size: 20px; }
+    .login-brand .brand-logo-img { max-width: 220px; max-height: 56px; }
+    .login-brand h1 { font-size: 17px; margin: 0; }
+    .login-error {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card login-card">
+    <div class="login-brand">
+      {% if site.logo_path %}
+        <img src="{{ site.logo_path }}" alt="{{ site.site_name }}" class="brand-logo-img" />
+      {% else %}
+        <div class="brand-mark">{{ (site.site_name[0] if site.site_name else "E")|upper }}</div>
+      {% endif %}
+      <h1>{{ site.site_name }}</h1>
+    </div>
+
+    {% if error %}<div class="login-error">{{ error }}</div>{% endif %}
+
+    <form method="post" action="/admin/login">
+      <div class="form-group">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" required autofocus placeholder="you@company.com" />
+      </div>
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required placeholder="••••••••" />
+      </div>
+      <button class="btn btn-primary" type="submit" style="width:100%; justify-content:center;">Sign In</button>
+    </form>
+  </div>
+</body>
+</html>

@@ -1,0 +1,53 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Playground — {{ site.site_name }}{% endblock %}
+{% block page_title %}Playground{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Playground</h1>
+    <p>Test the <code>POST /scrape</code> endpoint directly with an API key — exactly like a call from outside (Postman/other apps).</p>
+  </div>
+</div>
+
+<div class="card" style="max-width:720px;">
+  <div class="form-group">
+    <label for="pgApiKey">API Key</label>
+    <input id="pgApiKey" type="password" placeholder="sk_..." autocomplete="off" />
+  </div>
+
+  <div class="form-group" style="margin-bottom:16px;">
+    <label for="pgUrl">URL</label>
+    <div style="display:flex; gap:10px; align-items:flex-start;">
+      <input id="pgUrl" type="url" placeholder="https://example.com/article or https://www.instagram.com/p/..." style="flex:1;" />
+      <button class="btn btn-primary" id="btnPgExtract" type="button">Extract</button>
+    </div>
+  </div>
+
+  <p id="pgStatus" style="min-height:18px; font-size:13px; color:var(--muted); margin:0;"></p>
+</div>
+
+<div class="card" id="pgResultCard" style="max-width:720px; margin-top:20px; display:none;">
+  <div class="detail-grid">
+    <div class="full">
+      <div class="detail-label">Title</div>
+      <div class="detail-value" id="pgTitle"></div>
+    </div>
+    <div>
+      <div class="detail-label">Published</div>
+      <div class="detail-value" id="pgPublished"></div>
+    </div>
+    <div>
+      <div class="detail-label">Updated</div>
+      <div class="detail-value" id="pgUpdated"></div>
+    </div>
+  </div>
+  <div class="detail-label" style="margin-bottom:6px;">Content</div>
+  <pre id="pgContent" style="white-space:pre-wrap; word-break:break-word; font-family:inherit; font-size:13.5px; line-height:1.6; max-height:420px; overflow-y:auto; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:14px; margin:0;"></pre>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/admin/playground.js"></script>
+{% endblock %}
