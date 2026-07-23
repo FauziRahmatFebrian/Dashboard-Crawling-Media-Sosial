@@ -22,7 +22,12 @@ $(function () {
     ajax: { url: "/admin/data/logs", dataSrc: "data" },
     order: [[0, "desc"]],
     columns: [
-      { data: "id", width: "56px" },
+      {
+        data: "id",
+        width: "56px",
+        render: (data, type, row, meta) =>
+          type === "display" ? meta.settings._iDisplayStart + meta.row + 1 : data,
+      },
       { data: "url", className: "truncate", render: (v) => `<span class="truncate" title="${escapeHtml(v)}">${escapeHtml(v)}</span>` },
       { data: "status", render: statusBadge },
       { data: "duration_seconds", render: (v) => `${v.toFixed(2)}s` },

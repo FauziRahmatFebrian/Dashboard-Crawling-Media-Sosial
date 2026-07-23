@@ -43,7 +43,7 @@ class ScrapeLog(Base):
     api_key_id = Column(Integer, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True)
     source = Column(String(20), nullable=False, default="api")  # "api" | "playground"
     ip_address = Column(String(64), nullable=True)
-    result_title = Column(String(500), nullable=True)
+    result_title = Column(Text, nullable=True)
     result_content = Column(Text, nullable=True)
     result_published_at = Column(String(64), nullable=True)
     result_updated_at = Column(String(64), nullable=True)

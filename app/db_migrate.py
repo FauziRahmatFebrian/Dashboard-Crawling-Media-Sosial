@@ -17,6 +17,12 @@ COLUMN_MIGRATIONS = {
     ],
 }
 
+COLUMN_TYPE_MIGRATIONS = {
+    "scrape_logs": [
+        ("result_title", "TEXT NULL"), 
+    ],
+}
+
 
 def migrate_existing_columns():
     inspector = inspect(engine)
@@ -32,3 +38,12 @@ def migrate_existing_columns():
                     continue
                 conn.execute(text(f"ALTER TABLE `{table}` ADD COLUMN `{column_name}` {ddl}"))
                 print(f"Kolom baru ditambahkan: {table}.{column_name}")
+
+        for table, columns in COLUMN_TYPE_MIGRATIONS.items():
+            if table not in existing_tables:
+                continue
+            existing_columns = {c["name"] for c in inspector.get_columns(table)}
+            for column_name, ddl in columns:
+                if column_name not in existing_columns:
+                    continue
+                conn.execute(text(f"ALTER TABLE `{table}` MODIFY COLUMN `{column_name}` {ddl}"))

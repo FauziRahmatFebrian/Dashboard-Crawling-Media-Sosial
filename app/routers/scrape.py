@@ -29,7 +29,7 @@ def _log(db: Session, *, url: str, status: str, duration: float, ip: str, api_ke
         api_key_id=api_key_id,
         source="api",
         ip_address=ip,
-        result_title=(result or {}).get("title"),
+        result_title=((result or {}).get("title") or "")[:5000] or None,
         result_content=(result or {}).get("content"),
         result_published_at=(result or {}).get("published_at"),
         result_updated_at=(result or {}).get("updated_at"),
