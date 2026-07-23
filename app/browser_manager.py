@@ -15,7 +15,14 @@ async def get_browser():
         async with _lock:
             if _browser is None:
                 _playwright = await async_playwright().start()
-                _browser = await _playwright.chromium.launch(headless=settings.playwright_headless)
+                _browser = await _playwright.chromium.launch(
+                    headless=settings.playwright_headless,
+                    # Some servers' HTTP/2 setups trip up headless Chromium's
+                    # negotiation (net::ERR_HTTP2_PROTOCOL_ERROR). Forcing
+                    # HTTP/1.1 sidesteps it; virtually every server still
+                    # supports it fine.
+                    args=["--disable-http2"],
+                )
     return _browser
 
 
