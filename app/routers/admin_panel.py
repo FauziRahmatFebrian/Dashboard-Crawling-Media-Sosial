@@ -15,6 +15,21 @@ from app.session_auth import get_session_user
 BASE_DIR = Path(__file__).resolve().parent.parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
+
+def static_asset(path: str) -> str:
+    """Versioned /static URL — appends the file's mtime so browsers fetch a
+    fresh copy whenever it changes on deploy, instead of serving a stale
+    cached CSS/JS file forever."""
+    file_path = BASE_DIR / "static" / path
+    try:
+        version = int(file_path.stat().st_mtime)
+    except OSError:
+        version = 0
+    return f"/static/{path}?v={version}"
+
+
+templates.env.globals["static_asset"] = static_asset
+
 router = APIRouter(prefix="/admin", tags=["admin-panel"])
 
 

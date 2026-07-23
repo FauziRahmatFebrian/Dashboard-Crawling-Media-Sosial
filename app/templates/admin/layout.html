@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}{{ site.site_name }}{% endblock %}</title>
   {% if site.favicon_path %}<link rel="icon" href="{{ site.favicon_path }}" />{% endif %}
-  <link rel="stylesheet" href="/static/admin.css" />
+  <link rel="stylesheet" href="{{ static_asset('admin.css') }}" />
   {% block extra_css %}{% endblock %}
 </head>
 <body>
@@ -88,7 +88,7 @@
 
   <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
   <script src="https://cdn.datatables.net/1.13.11/js/jquery.dataTables.min.js"></script>
-  <script src="/static/admin/common.js"></script>
+  <script src="{{ static_asset('admin/common.js') }}"></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

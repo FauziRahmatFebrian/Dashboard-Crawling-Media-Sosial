@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign In — {{ site.site_name }}</title>
   {% if site.favicon_path %}<link rel="icon" href="{{ site.favicon_path }}" />{% endif %}
-  <link rel="stylesheet" href="/static/admin.css" />
+  <link rel="stylesheet" href="{{ static_asset('admin.css') }}" />
   <style>
     body {
       display: flex;
