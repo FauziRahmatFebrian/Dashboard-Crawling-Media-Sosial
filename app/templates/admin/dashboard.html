@@ -39,13 +39,13 @@
       <button class="btn btn-outline btn-sm" id="btnApplyRange" type="button">Apply</button>
     </div>
   </div>
-  <div style="position:relative; height:280px;">
-    <canvas id="hitsChart"></canvas>
-  </div>
+  <div id="hitsChart" style="height:320px;"></div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11/highcharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11/modules/exporting.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highcharts@11/modules/accessibility.js"></script>
 <script src="/static/admin/dashboard.js"></script>
 {% endblock %}

@@ -1,6 +1,4 @@
 $(function () {
-  let chart = null;
-
   function toDateInputValue(d) {
     return d.toISOString().slice(0, 10);
   }
@@ -30,46 +28,40 @@ $(function () {
     $("#statSuccess").text(data.success.toLocaleString("en-US"));
     $("#statFailure").text(data.failure.toLocaleString("en-US"));
 
-    const labels = data.series.map((r) => r.date);
-    const totals = data.series.map((r) => r.total);
+    const categories = data.series.map((r) => r.date);
+    const successes = data.series.map((r) => r.success);
     const failures = data.series.map((r) => r.failure);
 
-    const ctx = document.getElementById("hitsChart").getContext("2d");
-    if (chart) chart.destroy();
-    chart = new Chart(ctx, {
-      type: "line",
-      data: {
-        labels,
-        datasets: [
-          {
-            label: "Total Hits",
-            data: totals,
-            borderColor: "#111827",
-            backgroundColor: "rgba(17, 24, 39, 0.10)",
-            fill: true,
-            tension: 0.35,
-            pointRadius: 2,
-          },
-          {
-            label: "Failed",
-            data: failures,
-            borderColor: "#dc2626",
-            backgroundColor: "rgba(220, 38, 38, 0.08)",
-            fill: true,
-            tension: 0.35,
-            pointRadius: 2,
-          },
-        ],
+    Highcharts.chart("hitsChart", {
+      chart: {
+        type: "area",
+        style: { fontFamily: "inherit" },
+        backgroundColor: "transparent",
       },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: "index", intersect: false },
-        plugins: { legend: { position: "bottom" } },
-        scales: {
-          y: { beginAtZero: true, ticks: { precision: 0 } },
+      title: { text: null },
+      credits: { enabled: false },
+      xAxis: {
+        categories,
+        labels: { style: { fontSize: "11px" } },
+      },
+      yAxis: {
+        title: { text: null },
+        allowDecimals: false,
+        min: 0,
+      },
+      tooltip: { shared: true },
+      legend: { align: "center", verticalAlign: "bottom" },
+      plotOptions: {
+        area: {
+          marker: { radius: 2 },
+          lineWidth: 2,
+          fillOpacity: 0.15,
         },
       },
+      series: [
+        { name: "Success", data: successes, color: "#2563eb" },
+        { name: "Failed", data: failures, color: "#dc2626" },
+      ],
     });
   }
 

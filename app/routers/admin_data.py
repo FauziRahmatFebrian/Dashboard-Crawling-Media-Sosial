@@ -329,14 +329,18 @@ def delete_blocked_ip(block_id: int, db: Session = Depends(get_db)):
 @router.get("/dashboard/stats")
 def dashboard_stats(request: Request, db: Session = Depends(get_db)):
     qp = request.query_params
-    date_from = qp.get("from")
-    date_to = qp.get("to")
+    date_to_str = qp.get("to") or datetime.date.today().isoformat()
+    date_from_str = qp.get("from") or (datetime.date.today() - datetime.timedelta(days=13)).isoformat()
 
-    query = db.query(ScrapeLog)
-    if date_from:
-        query = query.filter(ScrapeLog.created_at >= f"{date_from} 00:00:00")
-    if date_to:
-        query = query.filter(ScrapeLog.created_at <= f"{date_to} 23:59:59")
+    range_end = datetime.date.fromisoformat(date_to_str)
+    range_start = datetime.date.fromisoformat(date_from_str)
+    if range_start > range_end:
+        range_start, range_end = range_end, range_start
+
+    query = db.query(ScrapeLog).filter(
+        ScrapeLog.created_at >= f"{range_start} 00:00:00",
+        ScrapeLog.created_at <= f"{range_end} 23:59:59",
+    )
 
     total = query.count()
     success = query.filter(ScrapeLog.status == "success").count()
@@ -355,10 +359,14 @@ def dashboard_stats(request: Request, db: Session = Depends(get_db)):
         .order_by(day_col.asc())
         .all()
     )
+    by_day = {str(r.day): {"total": int(r.total), "success": int(r.success or 0), "failure": int(r.failure or 0)} for r in rows}
 
-    series = [
-        {"date": str(r.day), "total": int(r.total), "success": int(r.success or 0), "failure": int(r.failure or 0)}
-        for r in rows
-    ]
+    series = []
+    current = range_start
+    while current <= range_end:
+        key = current.isoformat()
+        stats = by_day.get(key, {"total": 0, "success": 0, "failure": 0})
+        series.append({"date": key, **stats})
+        current += datetime.timedelta(days=1)
 
     return {"total": total, "success": success, "failure": failure, "series": series}
