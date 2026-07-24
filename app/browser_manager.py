@@ -17,11 +17,18 @@ async def get_browser():
                 _playwright = await async_playwright().start()
                 _browser = await _playwright.chromium.launch(
                     headless=settings.playwright_headless,
-                    # Some servers' HTTP/2 setups trip up headless Chromium's
-                    # negotiation (net::ERR_HTTP2_PROTOCOL_ERROR). Forcing
-                    # HTTP/1.1 sidesteps it; virtually every server still
-                    # supports it fine.
-                    args=["--disable-http2"],
+                    args=[
+                        # Some servers' HTTP/2 setups trip up headless Chromium's
+                        # negotiation (net::ERR_HTTP2_PROTOCOL_ERROR). Forcing
+                        # HTTP/1.1 sidesteps it; virtually every server still
+                        # supports it fine.
+                        "--disable-http2",
+                        # /dev/shm is tiny on most VPS/containers (often 64MB) —
+                        # media-heavy pages (Instagram, etc.) can overflow it and
+                        # crash the renderer ("Target crashed"). /tmp is far
+                        # larger and avoids this.
+                        "--disable-dev-shm-usage",
+                    ],
                 )
     return _browser
 
