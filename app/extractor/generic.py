@@ -1,5 +1,5 @@
 import json
-
+import os
 import httpx
 import trafilatura
 from bs4 import BeautifulSoup
@@ -78,8 +78,8 @@ async def fetch_html(url: str, timeout: int = 25) -> str:
 
 
 async def fetch_html_via_flaresolverr(url: str, timeout: int = 25) -> str:
-    """Cadangan khusus: Memanggil FlareSolverr jika terkena blokir Cloudflare"""
-    flaresolverr_endpoint = "http://localhost:8191/v1"
+    flaresolverr_endpoint = os.getenv("FLARESOLVERR_URL") or "http://localhost:8191/v1"
+    print(f"Using FlareSolverr endpoint: {flaresolverr_endpoint}")
     headers = {"Content-Type": "application/json"}
     
     safe_timeout_ms = max(timeout * 1000, 120000)
