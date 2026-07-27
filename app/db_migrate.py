@@ -19,7 +19,8 @@ COLUMN_MIGRATIONS = {
 
 COLUMN_TYPE_MIGRATIONS = {
     "scrape_logs": [
-        ("result_title", "TEXT NULL"), 
+        ("result_title", "TEXT NULL"),
+        ("result_content", "LONGTEXT NULL"),
     ],
 }
 

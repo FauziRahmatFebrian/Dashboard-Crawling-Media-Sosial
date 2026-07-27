@@ -1,6 +1,7 @@
 import datetime
 
 from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import relationship
 
 from app.db import Base
@@ -44,7 +45,7 @@ class ScrapeLog(Base):
     source = Column(String(20), nullable=False, default="api")  # "api" | "playground"
     ip_address = Column(String(64), nullable=True)
     result_title = Column(Text, nullable=True)
-    result_content = Column(Text, nullable=True)
+    result_content = Column(LONGTEXT, nullable=True)
     result_published_at = Column(String(64), nullable=True)
     result_updated_at = Column(String(64), nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False, index=True)

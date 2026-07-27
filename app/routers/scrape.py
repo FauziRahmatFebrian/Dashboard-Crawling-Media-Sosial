@@ -82,7 +82,10 @@ async def scrape(
     )
 
     if not success:
-        raise HTTPException(status_code=502, detail=result.get("error") or "Failed to fetch content")
+        # 422, not 500/502: the failure is with the target URL/site (blocked,
+        # down, unreachable, etc), not with our own service — a 5xx here
+        # would wrongly read as "our server is broken" to API callers.
+        raise HTTPException(status_code=422, detail=result.get("error") or "Failed to fetch content")
 
     result.pop("success", None)
     result.pop("error", None)

@@ -292,8 +292,11 @@ async def extract_generic(url: str, timeout: int = 25) -> dict:
     except Exception as render_exc:
         if result["content"]:
             return result
+        # Surface both attempts' real errors — a raw fetch and a rendered
+        # browser can fail for entirely different reasons, and hiding either
+        # one makes the logged error misleading for auditing.
         if fetch_error:
-            raise RuntimeError(fetch_error) from render_exc
+            raise RuntimeError(f"Fetch failed: {fetch_error} | Render failed: {render_exc}") from render_exc
         raise
 
     rendered_result = extract_article(rendered_html, url)
@@ -323,6 +326,8 @@ async def extract_generic(url: str, timeout: int = 25) -> dict:
         }
 
     if fetch_error and not result["content"] and not rendered_result["content"]:
-        raise RuntimeError(fetch_error)
+        raise RuntimeError(
+            f"Fetch failed: {fetch_error} | Render succeeded but no usable content was found on the page"
+        )
 
     return _best_of(result, rendered_result)
