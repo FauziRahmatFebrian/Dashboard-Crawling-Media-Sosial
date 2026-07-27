@@ -45,7 +45,12 @@ $(function () {
   });
 
   window.unblockIp = async (id) => {
-    if (!confirm("Unblock this IP?")) return;
+    const ok = await swalConfirm({
+      title: "Unblock this IP?",
+      text: "This IP will be able to call /scrape again.",
+      confirmText: "Yes, unblock",
+    });
+    if (!ok) return;
     const res = await adminFetch(`/admin/data/blocked-ips/${id}`, { method: "DELETE" });
     if (res.ok) {
       table.ajax.reload(null, false);

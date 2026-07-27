@@ -169,14 +169,32 @@ def delete_user(user_id: int, db: Session = Depends(get_db)):
 LOG_SORT_COLUMNS = {0: "id", 1: "url", 2: "status", 3: "duration_seconds", 4: "source", 5: "ip_address", 7: "created_at"}
 
 
+@router.get("/keys/options")
+def keys_options(db: Session = Depends(get_db)):
+    keys = api_keys_service.list_api_keys(db)
+    return [{"id": k.id, "label": k.label or k.prefix} for k in keys]
+
+
 @router.get("/logs")
 def logs_datatable(request: Request, db: Session = Depends(get_db)):
     params = parse_datatable_params(request)
+    qp = request.query_params
     query = db.query(ScrapeLog)
 
     if params["search_value"]:
         like = f"%{params['search_value']}%"
         query = query.filter(or_(ScrapeLog.url.ilike(like), ScrapeLog.status.ilike(like)))
+
+    date_from = (qp.get("date_from") or "").strip()
+    date_to = (qp.get("date_to") or "").strip()
+    if date_from:
+        query = query.filter(ScrapeLog.created_at >= f"{date_from} 00:00:00")
+    if date_to:
+        query = query.filter(ScrapeLog.created_at <= f"{date_to} 23:59:59")
+
+    api_key_id = (qp.get("api_key_id") or "").strip()
+    if api_key_id.isdigit():
+        query = query.filter(ScrapeLog.api_key_id == int(api_key_id))
 
     records_total = db.query(ScrapeLog).count()
     records_filtered = query.count()

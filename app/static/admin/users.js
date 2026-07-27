@@ -68,7 +68,12 @@ $(function () {
   };
 
   window.deleteUser = async (id) => {
-    if (!confirm("Permanently delete this user?")) return;
+    const ok = await swalConfirm({
+      title: "Delete this user?",
+      text: "This action cannot be undone.",
+      confirmText: "Yes, delete",
+    });
+    if (!ok) return;
     const res = await adminFetch(`/admin/data/users/${id}`, { method: "DELETE" });
     if (res.ok) {
       table.ajax.reload(null, false);

@@ -49,6 +49,21 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>',
 };
 
+function swalConfirm({ title, text, confirmText = "Yes, proceed", danger = true } = {}) {
+  return Swal.fire({
+    title: title || "Are you sure?",
+    text: text || "",
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: confirmText,
+    cancelButtonText: "Cancel",
+    confirmButtonColor: danger ? "#dc2626" : "#111827",
+    cancelButtonColor: "#6b7280",
+    reverseButtons: true,
+    focusCancel: true,
+  }).then((result) => result.isConfirmed);
+}
+
 function debounce(fn, wait) {
   let t;
   return (...args) => {

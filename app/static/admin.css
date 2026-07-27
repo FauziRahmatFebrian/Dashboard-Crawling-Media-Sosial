@@ -582,6 +582,16 @@ table.dt tbody tr:hover { background: #fafbfc; }
   color: var(--text);
 }
 
+.select-input {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+  min-width: 160px;
+}
+
 @media (max-width: 720px) {
   .stat-grid { grid-template-columns: 1fr; }
 }

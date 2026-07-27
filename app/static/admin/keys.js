@@ -63,7 +63,12 @@ $(function () {
   });
 
   window.revokeKey = async (id) => {
-    if (!confirm("Revoke this key? It will no longer work for calling /scrape.")) return;
+    const ok = await swalConfirm({
+      title: "Revoke this API key?",
+      text: "It will no longer work for calling /scrape.",
+      confirmText: "Yes, revoke",
+    });
+    if (!ok) return;
     const res = await adminFetch(`/admin/data/keys/${id}/revoke`, { method: "POST" });
     if (res.ok) {
       table.ajax.reload(null, false);
@@ -74,7 +79,12 @@ $(function () {
   };
 
   window.deleteKey = async (id) => {
-    if (!confirm("Permanently delete this key? This action cannot be undone.")) return;
+    const ok = await swalConfirm({
+      title: "Delete this API key?",
+      text: "This action cannot be undone.",
+      confirmText: "Yes, delete",
+    });
+    if (!ok) return;
     const res = await adminFetch(`/admin/data/keys/${id}`, { method: "DELETE" });
     if (res.ok) {
       table.ajax.reload(null, false);

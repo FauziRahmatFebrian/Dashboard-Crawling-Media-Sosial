@@ -55,7 +55,6 @@ _SHADOW_TEXT_JS = """
 }
 """
 
-
 DEFAULT_HEADERS = {
     "User-Agent": USER_AGENT,
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
@@ -69,12 +68,37 @@ DEFAULT_HEADERS = {
 
 
 async def fetch_html(url: str, timeout: int = 25) -> str:
+    """Fetch HTTP biasa (cepat)"""
     async with httpx.AsyncClient(
         follow_redirects=True, timeout=timeout, headers=DEFAULT_HEADERS
     ) as client:
         resp = await client.get(url)
         resp.raise_for_status()
         return resp.text
+
+
+async def fetch_html_via_flaresolverr(url: str, timeout: int = 25) -> str:
+    """Cadangan khusus: Memanggil FlareSolverr jika terkena blokir Cloudflare"""
+    flaresolverr_endpoint = "http://localhost:8191/v1"
+    headers = {"Content-Type": "application/json"}
+    
+    safe_timeout_ms = max(timeout * 1000, 120000)
+    
+    payload = {
+        "cmd": "request.get",
+        "url": url,
+        "maxTimeout": safe_timeout_ms
+    }
+
+    async with httpx.AsyncClient(timeout=float(safe_timeout_ms / 1000 + 15)) as client:
+        response = await client.post(flaresolverr_endpoint, headers=headers, json=payload)
+        response.raise_for_status()
+        data = response.json()
+        
+        if data.get("status") == "ok":
+            return data["solution"]["response"]
+        else:
+            raise RuntimeError(f"FlareSolverr error: {data.get('message')}")
 
 
 def _extract_meta_dates(soup: BeautifulSoup):
@@ -150,10 +174,6 @@ def extract_article(html: str, url: str) -> dict:
         published = data.get("date")
         method = "trafilatura"
 
-    # Cross-check against readability: sites sometimes bundle sidebar
-    # "related articles" link lists into trafilatura's output. Prefer
-    # whichever result reads as denser prose (longer average line length —
-    # link-list boilerplate is made of many short lines).
     rb_title, rb_content = _extract_with_readability(html)
     traf_ok = len(content) >= MIN_CONTENT_LENGTH
     rb_ok = len(rb_content) >= MIN_CONTENT_LENGTH
@@ -274,6 +294,7 @@ def _is_block_page(result: dict) -> bool:
 async def extract_generic(url: str, timeout: int = 25) -> dict:
     result = _empty_result()
     fetch_error = None
+    
     try:
         html = await fetch_html(url, timeout=timeout)
         result = extract_article(html, url)
@@ -283,51 +304,27 @@ async def extract_generic(url: str, timeout: int = 25) -> dict:
             fetch_error = "Blocked by the site's anti-bot protection"
             result = _empty_result()
     except Exception as exc:
-        # Plain HTTP fetch failed (e.g. 403 from a basic bot check) — a real
-        # rendered browser below often succeeds where a raw request doesn't.
         fetch_error = str(exc)
 
     try:
         rendered_html, shadow_text = await _render_with_playwright(url, timeout_ms=timeout * 1000)
+        rendered_result = extract_article(rendered_html, url)
+        if rendered_result["content"] and len(rendered_result["content"]) >= MIN_CONTENT_LENGTH:
+            if not _is_block_page(rendered_result):
+                rendered_result["extraction_method"] = "trafilatura-rendered"
+                return _merge_prefer(rendered_result, result)
     except Exception as render_exc:
-        if result["content"]:
-            return result
-        # Surface both attempts' real errors — a raw fetch and a rendered
-        # browser can fail for entirely different reasons, and hiding either
-        # one makes the logged error misleading for auditing.
-        if fetch_error:
-            raise RuntimeError(f"Fetch failed: {fetch_error} | Render failed: {render_exc}") from render_exc
-        raise
+        fetch_error = f"{fetch_error} | Render failed: {render_exc}"
 
-    rendered_result = extract_article(rendered_html, url)
-    if rendered_result["content"] and len(rendered_result["content"]) >= MIN_CONTENT_LENGTH:
-        if not _is_block_page(rendered_result):
-            rendered_result["extraction_method"] = "trafilatura-rendered"
-            return _merge_prefer(rendered_result, result)
-        if not fetch_error:
-            fetch_error = "Blocked by the site's anti-bot protection"
-        rendered_result = _empty_result()
+    try:
+        print("[*] Terkena proteksi Cloudflare. Mengalihkan ke FlareSolverr...")
+        flaresolverr_html = await fetch_html_via_flaresolverr(url, timeout=timeout)
+        flaresolverr_result = extract_article(flaresolverr_html, url)
+        
+        if flaresolverr_result["content"] and len(flaresolverr_result["content"]) >= MIN_CONTENT_LENGTH:
+            flaresolverr_result["extraction_method"] = "flaresolverr"
+            return flaresolverr_result
+    except Exception as fs_exc:
+        fetch_error = f"{fetch_error} | FlareSolverr failed: {fs_exc}"
 
-    shadow_text = clean_text(shadow_text or "")
-    if len(shadow_text) >= MIN_CONTENT_LENGTH and not _is_block_page({"title": rendered_result.get("title"), "content": shadow_text}):
-        merged = _merge_prefer(rendered_result, result)
-        return {
-            "title": merged["title"],
-            "content": shadow_text[:MAX_SHADOW_TEXT_LENGTH],
-            "site_name": merged["site_name"],
-            "published_at": merged["published_at"],
-            "updated_at": merged["updated_at"],
-            "extraction_method": "playwright-shadow-dom",
-            "warning": (
-                "This page uses a non-standard structure (web component/shadow DOM), so content "
-                "was extracted via a full-render fallback — results may include extra text "
-                "(menus/navigation) beyond the main article content."
-            ),
-        }
-
-    if fetch_error and not result["content"] and not rendered_result["content"]:
-        raise RuntimeError(
-            f"Fetch failed: {fetch_error} | Render succeeded but no usable content was found on the page"
-        )
-
-    return _best_of(result, rendered_result)
+    raise RuntimeError(f"failed all metode. Error: {fetch_error}")

@@ -19,7 +19,15 @@ $(function () {
     processing: true,
     serverSide: true,
     dom: '<"table-scroll"t><"dt-footer"lip>',
-    ajax: { url: "/admin/data/logs", dataSrc: "data" },
+    ajax: {
+      url: "/admin/data/logs",
+      dataSrc: "data",
+      data: (d) => {
+        d.date_from = $("#logsDateFrom").val();
+        d.date_to = $("#logsDateTo").val();
+        d.api_key_id = $("#logsApiKey").val();
+      },
+    },
     order: [[0, "desc"]],
     columns: [
       {
@@ -45,6 +53,22 @@ $(function () {
   });
 
   bindCustomSearch(table, "logsSearch");
+
+  adminFetch("/admin/data/keys/options").then(async (res) => {
+    if (!res.ok) return;
+    const keys = await res.json();
+    const select = $("#logsApiKey");
+    keys.forEach((k) => select.append(`<option value="${k.id}">${escapeHtml(k.label)}</option>`));
+  });
+
+  $("#logsDateFrom, #logsDateTo, #logsApiKey").on("change", () => table.draw());
+
+  $("#btnLogsFilterReset").on("click", () => {
+    $("#logsDateFrom").val("");
+    $("#logsDateTo").val("");
+    $("#logsApiKey").val("");
+    table.draw();
+  });
 
   window.showLogDetail = async (id) => {
     const res = await adminFetch(`/admin/data/logs/${id}`);
@@ -89,7 +113,12 @@ $(function () {
 
   $("#btnBlockThisIp").on("click", async () => {
     if (!currentIp || !currentLogId) return;
-    if (!confirm(`Block IP ${currentIp}? This IP will no longer be able to call /scrape.`)) return;
+    const ok = await swalConfirm({
+      title: "Block this IP?",
+      text: `${currentIp} will no longer be able to call /scrape.`,
+      confirmText: "Yes, block",
+    });
+    if (!ok) return;
     const res = await adminFetch(`/admin/data/logs/${currentLogId}/block-ip`, { method: "POST" });
     if (res.ok) {
       showToast(`IP ${currentIp} blocked`);
