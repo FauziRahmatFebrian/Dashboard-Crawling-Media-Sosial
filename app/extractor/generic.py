@@ -82,7 +82,7 @@ async def fetch_html_via_flaresolverr(url: str, timeout: int = 25) -> str:
     print(f"Using FlareSolverr endpoint: {flaresolverr_endpoint}")
     headers = {"Content-Type": "application/json"}
     
-    safe_timeout_ms = max(timeout * 1000, 120000)
+    safe_timeout_ms = max(timeout * 1000, 180000)
     
     payload = {
         "cmd": "request.get",
