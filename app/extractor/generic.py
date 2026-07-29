@@ -83,6 +83,11 @@ async def fetch_html(url: str, timeout: int = 25) -> str:
 
 
 def _run_nodriver_sync(url: str, wait_seconds: int) -> str:
+    """
+    Dijalankan di thread terpisah dengan event loop baru (asyncio.run).
+    Di Linux server tanpa display fisik, pakai Xvfb (pyvirtualdisplay)
+    supaya Chrome bisa jalan headless=False tanpa terdeteksi Turnstile.
+    """
     display = None
     if sys.platform != "win32":
         from pyvirtualdisplay import Display
