@@ -16,3 +16,4 @@ brotli==1.2.0
 playwright==1.61.0
 bcrypt==5.0.0
 itsdangerous==2.2.0
+nodriver==0.50.3

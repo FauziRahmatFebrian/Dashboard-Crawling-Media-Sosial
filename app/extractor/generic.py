@@ -1,7 +1,12 @@
+import asyncio
+import concurrent.futures
 import json
 import os
+import sys
+import traceback
 import httpx
 import trafilatura
+import nodriver as uc
 from bs4 import BeautifulSoup
 from readability import Document
 
@@ -77,28 +82,63 @@ async def fetch_html(url: str, timeout: int = 25) -> str:
         return resp.text
 
 
-async def fetch_html_via_flaresolverr(url: str, timeout: int = 25) -> str:
-    flaresolverr_endpoint = os.getenv("FLARESOLVERR_URL") or "http://localhost:8191/v1"
-    print(f"Using FlareSolverr endpoint: {flaresolverr_endpoint}")
-    headers = {"Content-Type": "application/json"}
-    
-    safe_timeout_ms = max(timeout * 1000, 180000)
-    
-    payload = {
-        "cmd": "request.get",
-        "url": url,
-        "maxTimeout": safe_timeout_ms
-    }
+def _run_nodriver_sync(url: str, wait_seconds: int) -> str:
+    display = None
+    if sys.platform != "win32":
+        from pyvirtualdisplay import Display
+        display = Display(visible=0, size=(1920, 1080))
+        display.start()
 
-    async with httpx.AsyncClient(timeout=float(safe_timeout_ms / 1000 + 15)) as client:
-        response = await client.post(flaresolverr_endpoint, headers=headers, json=payload)
-        response.raise_for_status()
-        data = response.json()
-        
-        if data.get("status") == "ok":
-            return data["solution"]["response"]
-        else:
-            raise RuntimeError(f"FlareSolverr error: {data.get('message')}")
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+
+    async def _inner():
+        browser = None
+        try:
+            browser = await uc.start(
+                headless=False,
+                browser_args=["--window-size=1920,1080"],
+            )
+            page = await browser.get(url)
+
+            max_wait = max(wait_seconds, 15)
+            interval = 2
+            elapsed = 0
+            html = await page.get_content()
+            while elapsed < max_wait:
+                if "Performing security verification" not in html and \
+                   "Just a moment" not in html and \
+                   "cf_chl_opt" not in html:
+                    break
+                await asyncio.sleep(interval)
+                elapsed += interval
+                html = await page.get_content()
+
+            return html
+        finally:
+            if browser is not None:
+                try:
+                    browser.stop()
+                except Exception:
+                    print(f"[!] nodriver stop() error:\n{traceback.format_exc()}")
+
+    try:
+        return asyncio.run(_inner())
+    finally:
+        if display is not None:
+            display.stop()
+
+async def fetch_html_via_nodriver(url: str, timeout: int = 25, wait_seconds: int = 8) -> str:
+    loop = asyncio.get_event_loop()
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            html = await loop.run_in_executor(
+                pool, _run_nodriver_sync, url, wait_seconds
+            )
+        return html
+    except Exception:
+        print(f"[!] nodriver internal error:\n{traceback.format_exc()}")
+        raise
 
 
 def _extract_meta_dates(soup: BeautifulSoup):
@@ -283,6 +323,8 @@ _BLOCK_PAGE_MARKERS = [
     "unusual traffic",
     "cloudflare ray id",
     "please enable javascript and cookies",
+    "performing security verification",
+    "uses a security service to protect against malicious bots",
 ]
 
 
@@ -294,7 +336,7 @@ def _is_block_page(result: dict) -> bool:
 async def extract_generic(url: str, timeout: int = 25) -> dict:
     result = _empty_result()
     fetch_error = None
-    
+
     try:
         html = await fetch_html(url, timeout=timeout)
         result = extract_article(html, url)
@@ -317,14 +359,25 @@ async def extract_generic(url: str, timeout: int = 25) -> dict:
         fetch_error = f"{fetch_error} | Render failed: {render_exc}"
 
     try:
-        print("[*] Terkena proteksi Cloudflare. Mengalihkan ke FlareSolverr...")
-        flaresolverr_html = await fetch_html_via_flaresolverr(url, timeout=timeout)
-        flaresolverr_result = extract_article(flaresolverr_html, url)
-        
-        if flaresolverr_result["content"] and len(flaresolverr_result["content"]) >= MIN_CONTENT_LENGTH:
-            flaresolverr_result["extraction_method"] = "flaresolverr"
-            return flaresolverr_result
-    except Exception as fs_exc:
-        fetch_error = f"{fetch_error} | FlareSolverr failed: {fs_exc}"
+        print("[*] Terkena proteksi Cloudflare. Mengalihkan ke nodriver...")
+        nodriver_html = await fetch_html_via_nodriver(url, timeout=timeout)
+        print(f"[*] nodriver selesai. HTML length: {len(nodriver_html)} chars")
 
-    raise RuntimeError(f"failed all metode. Error: {fetch_error}")
+        nodriver_result = extract_article(nodriver_html, url)
+        print(f"[*] Extracted content length: {len(nodriver_result.get('content') or '')} chars")
+        print(f"[*] Title: {nodriver_result.get('title')}")
+
+        if nodriver_result["content"] and len(nodriver_result["content"]) >= MIN_CONTENT_LENGTH:
+            if not _is_block_page(nodriver_result):
+                nodriver_result["extraction_method"] = "nodriver"
+                print("[*] nodriver berhasil, content valid.")
+                return _merge_prefer(nodriver_result, result)
+            print("[!] nodriver dapat HTML tapi terdeteksi masih block page.")
+        else:
+            print(f"[!] nodriver content terlalu pendek: {len(nodriver_result.get('content') or '')} chars")
+        fetch_error = f"{fetch_error} | nodriver returned insufficient/blocked content"
+    except Exception as nd_exc:
+        print(f"[!] nodriver full traceback:\n{traceback.format_exc()}")
+        fetch_error = f"{fetch_error} | nodriver failed: {nd_exc}"
+
+    raise RuntimeError(f"failed all metode. Error: {fetch_error}")  
