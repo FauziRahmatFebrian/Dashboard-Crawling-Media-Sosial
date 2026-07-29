@@ -110,7 +110,7 @@ def _run_nodriver_sync(url: str, wait_seconds: int) -> str:
             )
             page = await browser.get(url)
 
-            max_wait = max(wait_seconds, 15)
+            max_wait = max(wait_seconds, 25)
             interval = 2
             elapsed = 0
             html = await page.get_content()
@@ -371,6 +371,7 @@ async def extract_generic(url: str, timeout: int = 25) -> dict:
         print("[*] Terkena proteksi Cloudflare. Mengalihkan ke nodriver...")
         nodriver_html = await fetch_html_via_nodriver(url, timeout=timeout)
         print(f"[*] nodriver selesai. HTML length: {len(nodriver_html)} chars")
+        print(f"[*] HTML snippet (first 500 chars):\n{nodriver_html[:500]}")
 
         nodriver_result = extract_article(nodriver_html, url)
         print(f"[*] Extracted content length: {len(nodriver_result.get('content') or '')} chars")
