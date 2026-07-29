@@ -97,7 +97,11 @@ def _run_nodriver_sync(url: str, wait_seconds: int) -> str:
         try:
             browser = await uc.start(
                 headless=False,
-                browser_args=["--window-size=1920,1080"],
+                no_sandbox=True,
+                browser_args=[
+                    "--window-size=1920,1080",
+                    "--disable-dev-shm-usage",
+                ],
             )
             page = await browser.get(url)
 
