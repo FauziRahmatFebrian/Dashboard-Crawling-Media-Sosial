@@ -2,13 +2,13 @@ import secrets
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from app import models  # noqa: F401  ensures models are registered on Base
 from app.config import settings
 from app.db import Base, SessionLocal, engine
 from app.db_migrate import migrate_existing_columns
 from app.services import admin_users as admin_users_service
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 def seed_superadmin():
