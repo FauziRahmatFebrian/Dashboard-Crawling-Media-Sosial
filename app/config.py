@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     db_connection: str = "mysql"
     db_host: str = "127.0.0.1"
     db_port: int = 3306
-    db_database: str = "extract_content"
+    db_database: str = "db_odeva_crawler"
     db_username: str = "root"
     db_password: str = ""
     admin_api_key: str = "change-this-admin-key"

@@ -1,7 +1,7 @@
 import secrets
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 
 import pymysql
 
@@ -21,8 +21,8 @@ def create_database_if_missing():
     conn = pymysql.connect(
         host=parsed.hostname or "127.0.0.1",
         port=parsed.port or 3306,
-        user=parsed.username or "root",
-        password=parsed.password or "",
+        user=unquote(parsed.username) if parsed.username else "root",
+        password=unquote(parsed.password) if parsed.password else "",
     )
     try:
         with conn.cursor() as cur:
