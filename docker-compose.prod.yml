@@ -37,7 +37,24 @@ services:
       db:
         condition: service_healthy
 
+  pgadmin:
+    image: dpage/pgadmin4:8.12
+    container_name: crawling-odeva-prod-pgadmin
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    ports:
+      - "127.0.0.1:5051:80"
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+    depends_on:
+      - db
+    # Bound to 127.0.0.1 only — not reachable from the internet. Access it
+    # via an SSH tunnel (see deploy instructions), not a public URL/nginx.
+
 volumes:
   pgdata:
   uploads:
   cookies:
+  pgadmin-data:
