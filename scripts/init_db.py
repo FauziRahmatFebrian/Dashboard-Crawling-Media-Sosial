@@ -23,7 +23,7 @@ def _create_database_postgres(parsed, db_name: str):
         password=parsed.password or "",
         dbname="postgres",
     )
-    conn.autocommit = True  # CREATE DATABASE can't run inside a transaction
+    conn.autocommit = True
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (db_name,))
