@@ -57,7 +57,7 @@ class SiteSetting(Base):
     __tablename__ = "site_settings"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    site_name = Column(String(255), nullable=False, default="Extract Content ABVC")
+    site_name = Column(String(255), nullable=False, default="Crawl Odeva")
     logo_path = Column(String(500), nullable=True)
     favicon_path = Column(String(500), nullable=True)
     scrape_rate_limit_per_minute = Column(Integer, nullable=False, default=30)

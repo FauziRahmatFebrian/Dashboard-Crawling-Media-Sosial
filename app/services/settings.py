@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import SiteSetting
 
-DEFAULT_SITE_NAME = "Extract Content ABVC"
+DEFAULT_SITE_NAME = "Crawl Odeva"
 
 
 async def get_settings(db: AsyncSession) -> SiteSetting:

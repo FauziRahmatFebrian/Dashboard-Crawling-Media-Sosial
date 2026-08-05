@@ -38,7 +38,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Extract Content ABVC",
+    title="Crawl Odeva",
     lifespan=lifespan,
     docs_url=None,
     redoc_url=None,
