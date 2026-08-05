@@ -191,9 +191,9 @@ async def logs_datatable(request: Request, db: AsyncSession = Depends(get_db)):
     date_from = (qp.get("date_from") or "").strip()
     date_to = (qp.get("date_to") or "").strip()
     if date_from:
-        where.append(ScrapeLog.created_at >= f"{date_from} 00:00:00")
+        where.append(ScrapeLog.created_at >= datetime.datetime.combine(datetime.date.fromisoformat(date_from), datetime.time.min))
     if date_to:
-        where.append(ScrapeLog.created_at <= f"{date_to} 23:59:59")
+        where.append(ScrapeLog.created_at <= datetime.datetime.combine(datetime.date.fromisoformat(date_to), datetime.time.max))
 
     api_key_id = (qp.get("api_key_id") or "").strip()
     if api_key_id.isdigit():
@@ -365,8 +365,8 @@ async def dashboard_stats(request: Request, db: AsyncSession = Depends(get_db)):
         range_start, range_end = range_end, range_start
 
     where = (
-        ScrapeLog.created_at >= f"{range_start} 00:00:00",
-        ScrapeLog.created_at <= f"{range_end} 23:59:59",
+        ScrapeLog.created_at >= datetime.datetime.combine(range_start, datetime.time.min),
+        ScrapeLog.created_at <= datetime.datetime.combine(range_end, datetime.time.max),
     )
 
     total = (await db.execute(select(func.count()).select_from(ScrapeLog).where(*where))).scalar_one()
