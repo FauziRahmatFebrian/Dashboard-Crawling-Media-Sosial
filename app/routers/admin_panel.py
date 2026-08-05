@@ -3,7 +3,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.models import AdminUser
@@ -33,9 +33,9 @@ templates.env.globals["static_asset"] = static_asset
 router = APIRouter(prefix="/admin", tags=["admin-panel"])
 
 
-def render(request: Request, db: Session, name: str, user: AdminUser | None = None, **extra):
+async def render(request: Request, db: AsyncSession, name: str, user: AdminUser | None = None, **extra):
     context = {
-        "site": settings_service.get_settings(db),
+        "site": await settings_service.get_settings(db),
         "user": user,
     }
     context.update(extra)
@@ -43,11 +43,11 @@ def render(request: Request, db: Session, name: str, user: AdminUser | None = No
 
 
 @router.get("/login")
-async def login_page(request: Request, db: Session = Depends(get_db)):
-    user = get_session_user(request, db)
+async def login_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
     if user:
         return RedirectResponse("/admin/dashboard", status_code=303)
-    return render(request, db, "admin/login.html")
+    return await render(request, db, "admin/login.html")
 
 
 @router.post("/login")
@@ -55,14 +55,14 @@ async def login_submit(
     request: Request,
     email: str = Form(...),
     password: str = Form(...),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    user = admin_users_service.get_user_by_email(db, email)
+    user = await admin_users_service.get_user_by_email(db, email)
     if not user or not user.is_active or not verify_password(password, user.password_hash):
-        return render(request, db, "admin/login.html", error="Invalid email or password")
+        return await render(request, db, "admin/login.html", error="Invalid email or password")
 
     request.session["user_id"] = user.id
-    admin_users_service.mark_login(db, user.id)
+    await admin_users_service.mark_login(db, user.id)
     return RedirectResponse("/admin/dashboard", status_code=303)
 
 
@@ -73,64 +73,64 @@ async def logout(request: Request):
 
 
 @router.get("")
-async def admin_root(request: Request, db: Session = Depends(get_db)):
-    user = get_session_user(request, db)
+async def admin_root(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
     return RedirectResponse("/admin/dashboard", status_code=303)
 
 
 @router.get("/dashboard")
-async def dashboard_page(request: Request, db: Session = Depends(get_db)):
-    user = get_session_user(request, db)
+async def dashboard_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
-    return render(request, db, "admin/dashboard.html", user=user, active_nav="dashboard")
+    return await render(request, db, "admin/dashboard.html", user=user, active_nav="dashboard")
 
 
 @router.get("/playground")
-async def playground_page(request: Request, db: Session = Depends(get_db)):
-    user = get_session_user(request, db)
+async def playground_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
-    return render(request, db, "admin/playground.html", user=user, active_nav="playground")
+    return await render(request, db, "admin/playground.html", user=user, active_nav="playground")
 
 
 @router.get("/keys")
-async def keys_page(request: Request, db: Session = Depends(get_db)):
-    user = get_session_user(request, db)
+async def keys_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
-    return render(request, db, "admin/keys.html", user=user, active_nav="keys")
+    return await render(request, db, "admin/keys.html", user=user, active_nav="keys")
 
 
 @router.get("/users")
-async def users_page(request: Request, db: Session = Depends(get_db)):
-    user = get_session_user(request, db)
+async def users_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
-    return render(request, db, "admin/users.html", user=user, active_nav="users")
+    return await render(request, db, "admin/users.html", user=user, active_nav="users")
 
 
 @router.get("/logs")
-async def logs_page(request: Request, db: Session = Depends(get_db)):
-    user = get_session_user(request, db)
+async def logs_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
-    return render(request, db, "admin/logs.html", user=user, active_nav="logs")
+    return await render(request, db, "admin/logs.html", user=user, active_nav="logs")
 
 
 @router.get("/blocked-ips")
-async def blocked_ips_page(request: Request, db: Session = Depends(get_db)):
-    user = get_session_user(request, db)
+async def blocked_ips_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
-    return render(request, db, "admin/blocked_ips.html", user=user, active_nav="blocked_ips")
+    return await render(request, db, "admin/blocked_ips.html", user=user, active_nav="blocked_ips")
 
 
 @router.get("/settings")
-async def settings_page(request: Request, db: Session = Depends(get_db)):
-    user = get_session_user(request, db)
+async def settings_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
-    return render(request, db, "admin/settings.html", user=user, active_nav="settings")
+    return await render(request, db, "admin/settings.html", user=user, active_nav="settings")

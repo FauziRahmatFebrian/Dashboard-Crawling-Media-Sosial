@@ -1,0 +1,12 @@
+venv/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+.env
+.env.docker
+cookies/
+.pw-browsers/
+app/static/uploads/
+*.md
+.claude/

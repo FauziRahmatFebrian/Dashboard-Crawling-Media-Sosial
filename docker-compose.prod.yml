@@ -1,0 +1,43 @@
+name: crawling-odeva-prod
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: crawling-odeva-prod-db
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_DB: ${DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d ${DB_DATABASE}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # Not exposed to the host on purpose — only the app container talks to
+    # it, over the internal docker network. Remove this whole service (and
+    # point DB_HOST in .env at your existing DB) if you already have one.
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    container_name: crawling-odeva-prod-app
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - uploads:/app/app/static/uploads
+      - cookies:/app/cookies
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  uploads:
+  cookies:

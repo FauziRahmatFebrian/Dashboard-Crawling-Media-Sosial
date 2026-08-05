@@ -1,8 +1,9 @@
 import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from sqlalchemy import case, func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy import case, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.db import get_db
 from app.models import AdminUser, ApiKey, BlockedIp, ScrapeLog
@@ -23,30 +24,32 @@ def _iso(value: datetime.datetime | None) -> str | None:
     return value.isoformat() + ("Z" if value.tzinfo is None else "")
 
 
-# ---------- API keys ----------
-
 KEY_SORT_COLUMNS = ["id", "label", "prefix", "is_active", "created_at", "last_used_at"]
 
 
 @router.get("/keys")
-def keys_datatable(request: Request, db: Session = Depends(get_db)):
+async def keys_datatable(request: Request, db: AsyncSession = Depends(get_db)):
     params = parse_datatable_params(request)
-    query = db.query(ApiKey)
+    where = []
 
     if params["search_value"]:
         like = f"%{params['search_value']}%"
-        query = query.filter(or_(ApiKey.label.ilike(like), ApiKey.prefix.ilike(like)))
+        where.append(or_(ApiKey.label.ilike(like), ApiKey.prefix.ilike(like)))
 
-    records_total = db.query(ApiKey).count()
-    records_filtered = query.count()
+    records_total = (await db.execute(select(func.count()).select_from(ApiKey))).scalar_one()
+    records_filtered = (
+        await db.execute(select(func.count()).select_from(ApiKey).where(*where))
+    ).scalar_one()
 
+    stmt = select(ApiKey).where(*where)
     if params["order_col_index"] is not None and params["order_col_index"] < len(KEY_SORT_COLUMNS):
         col = getattr(ApiKey, KEY_SORT_COLUMNS[params["order_col_index"]])
-        query = query.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+        stmt = stmt.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
     else:
-        query = query.order_by(ApiKey.id.desc())
+        stmt = stmt.order_by(ApiKey.id.desc())
 
-    rows = query.offset(params["start"]).limit(params["length"]).all()
+    stmt = stmt.offset(params["start"]).limit(params["length"])
+    rows = (await db.execute(stmt)).scalars().all()
 
     data = [
         {
@@ -64,50 +67,58 @@ def keys_datatable(request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/keys")
-def create_key(label: str = Form(""), db: Session = Depends(get_db)):
-    record, raw_key = api_keys_service.create_api_key(db, label.strip() or None)
+async def create_key(label: str = Form(""), db: AsyncSession = Depends(get_db)):
+    record, raw_key = await api_keys_service.create_api_key(db, label.strip() or None)
     return {"id": record.id, "label": record.label, "api_key": raw_key}
 
 
 @router.post("/keys/{key_id}/revoke")
-def revoke_key(key_id: int, db: Session = Depends(get_db)):
-    record = api_keys_service.revoke_api_key(db, key_id)
+async def revoke_key(key_id: int, db: AsyncSession = Depends(get_db)):
+    record = await api_keys_service.revoke_api_key(db, key_id)
     if not record:
         raise HTTPException(status_code=404, detail="Key not found")
     return {"ok": True}
 
 
 @router.delete("/keys/{key_id}")
-def delete_key(key_id: int, db: Session = Depends(get_db)):
-    if not api_keys_service.delete_api_key(db, key_id):
+async def delete_key(key_id: int, db: AsyncSession = Depends(get_db)):
+    if not await api_keys_service.delete_api_key(db, key_id):
         raise HTTPException(status_code=404, detail="Key not found")
     return {"ok": True}
 
 
-# ---------- Admin users ----------
+@router.get("/keys/options")
+async def keys_options(db: AsyncSession = Depends(get_db)):
+    keys = await api_keys_service.list_api_keys(db)
+    return [{"id": k.id, "label": k.label or k.prefix} for k in keys]
+
 
 USER_SORT_COLUMNS = ["id", "email", "name", "is_active", "created_at", "last_login_at"]
 
 
 @router.get("/users")
-def users_datatable(request: Request, db: Session = Depends(get_db)):
+async def users_datatable(request: Request, db: AsyncSession = Depends(get_db)):
     params = parse_datatable_params(request)
-    query = db.query(AdminUser)
+    where = []
 
     if params["search_value"]:
         like = f"%{params['search_value']}%"
-        query = query.filter(or_(AdminUser.email.ilike(like), AdminUser.name.ilike(like)))
+        where.append(or_(AdminUser.email.ilike(like), AdminUser.name.ilike(like)))
 
-    records_total = db.query(AdminUser).count()
-    records_filtered = query.count()
+    records_total = (await db.execute(select(func.count()).select_from(AdminUser))).scalar_one()
+    records_filtered = (
+        await db.execute(select(func.count()).select_from(AdminUser).where(*where))
+    ).scalar_one()
 
+    stmt = select(AdminUser).where(*where)
     if params["order_col_index"] is not None and params["order_col_index"] < len(USER_SORT_COLUMNS):
         col = getattr(AdminUser, USER_SORT_COLUMNS[params["order_col_index"]])
-        query = query.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+        stmt = stmt.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
     else:
-        query = query.order_by(AdminUser.id.asc())
+        stmt = stmt.order_by(AdminUser.id.asc())
 
-    rows = query.offset(params["start"]).limit(params["length"]).all()
+    stmt = stmt.offset(params["start"]).limit(params["length"])
+    rows = (await db.execute(stmt)).scalars().all()
 
     data = [
         {
@@ -124,89 +135,85 @@ def users_datatable(request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/users")
-def create_user(
+async def create_user(
     email: str = Form(...),
     name: str = Form(""),
     password: str = Form(...),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     if len(password) < 8:
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-    if admin_users_service.get_user_by_email(db, email):
+    if await admin_users_service.get_user_by_email(db, email):
         raise HTTPException(status_code=400, detail="Email already registered")
-    record = admin_users_service.create_user(db, email, name.strip() or None, password)
+    record = await admin_users_service.create_user(db, email, name.strip() or None, password)
     return {"id": record.id, "email": record.email}
 
 
 @router.post("/users/{user_id}/toggle-active")
-def toggle_user_active(user_id: int, db: Session = Depends(get_db)):
-    record, error = admin_users_service.toggle_active(db, user_id)
+async def toggle_user_active(user_id: int, db: AsyncSession = Depends(get_db)):
+    record, error = await admin_users_service.toggle_active(db, user_id)
     if error:
         raise HTTPException(status_code=400, detail=error)
     return {"ok": True, "is_active": record.is_active}
 
 
 @router.post("/users/{user_id}/reset-password")
-def reset_user_password(user_id: int, password: str = Form(...), db: Session = Depends(get_db)):
+async def reset_user_password(user_id: int, password: str = Form(...), db: AsyncSession = Depends(get_db)):
     if len(password) < 8:
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-    record = admin_users_service.set_password(db, user_id, password)
+    record = await admin_users_service.set_password(db, user_id, password)
     if not record:
         raise HTTPException(status_code=404, detail="User not found")
     return {"ok": True}
 
 
 @router.delete("/users/{user_id}")
-def delete_user(user_id: int, db: Session = Depends(get_db)):
-    ok, error = admin_users_service.delete_user(db, user_id)
+async def delete_user(user_id: int, db: AsyncSession = Depends(get_db)):
+    ok, error = await admin_users_service.delete_user(db, user_id)
     if error:
         raise HTTPException(status_code=400, detail=error)
     return {"ok": True}
 
 
-# ---------- Scrape logs ----------
-
 LOG_SORT_COLUMNS = {0: "id", 1: "url", 2: "status", 3: "duration_seconds", 4: "source", 5: "ip_address", 7: "created_at"}
 
 
-@router.get("/keys/options")
-def keys_options(db: Session = Depends(get_db)):
-    keys = api_keys_service.list_api_keys(db)
-    return [{"id": k.id, "label": k.label or k.prefix} for k in keys]
-
-
 @router.get("/logs")
-def logs_datatable(request: Request, db: Session = Depends(get_db)):
+async def logs_datatable(request: Request, db: AsyncSession = Depends(get_db)):
     params = parse_datatable_params(request)
     qp = request.query_params
-    query = db.query(ScrapeLog)
+    where = []
 
     if params["search_value"]:
         like = f"%{params['search_value']}%"
-        query = query.filter(or_(ScrapeLog.url.ilike(like), ScrapeLog.status.ilike(like)))
+        where.append(or_(ScrapeLog.url.ilike(like), ScrapeLog.status.ilike(like)))
 
     date_from = (qp.get("date_from") or "").strip()
     date_to = (qp.get("date_to") or "").strip()
     if date_from:
-        query = query.filter(ScrapeLog.created_at >= f"{date_from} 00:00:00")
+        where.append(ScrapeLog.created_at >= f"{date_from} 00:00:00")
     if date_to:
-        query = query.filter(ScrapeLog.created_at <= f"{date_to} 23:59:59")
+        where.append(ScrapeLog.created_at <= f"{date_to} 23:59:59")
 
     api_key_id = (qp.get("api_key_id") or "").strip()
     if api_key_id.isdigit():
-        query = query.filter(ScrapeLog.api_key_id == int(api_key_id))
+        where.append(ScrapeLog.api_key_id == int(api_key_id))
 
-    records_total = db.query(ScrapeLog).count()
-    records_filtered = query.count()
+    records_total = (await db.execute(select(func.count()).select_from(ScrapeLog))).scalar_one()
+    records_filtered = (
+        await db.execute(select(func.count()).select_from(ScrapeLog).where(*where))
+    ).scalar_one()
 
+    stmt = select(ScrapeLog).options(selectinload(ScrapeLog.api_key)).where(*where)
     col_name = LOG_SORT_COLUMNS.get(params["order_col_index"])
     if col_name:
         col = getattr(ScrapeLog, col_name)
-        query = query.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+        stmt = stmt.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
     else:
-        query = query.order_by(ScrapeLog.id.desc())
+        stmt = stmt.order_by(ScrapeLog.id.desc())
 
-    rows = query.offset(params["start"]).limit(params["length"]).all()
+    stmt = stmt.offset(params["start"]).limit(params["length"])
+    rows = (await db.execute(stmt)).scalars().all()
 
     data = [
         {
@@ -226,8 +233,11 @@ def logs_datatable(request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/logs/{log_id}")
-def log_detail(log_id: int, db: Session = Depends(get_db)):
-    record = db.query(ScrapeLog).filter(ScrapeLog.id == log_id).first()
+async def log_detail(log_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(ScrapeLog).options(selectinload(ScrapeLog.api_key)).where(ScrapeLog.id == log_id)
+    )
+    record = result.scalar_one_or_none()
     if not record:
         raise HTTPException(status_code=404, detail="Log not found")
     return {
@@ -240,7 +250,7 @@ def log_detail(log_id: int, db: Session = Depends(get_db)):
         "api_key_label": (record.api_key.label or record.api_key.prefix) if record.api_key else None,
         "source": record.source,
         "ip_address": record.ip_address,
-        "ip_blocked": blocked_ips_service.is_blocked(db, record.ip_address) if record.ip_address else False,
+        "ip_blocked": await blocked_ips_service.is_blocked(db, record.ip_address) if record.ip_address else False,
         "result_title": record.result_title,
         "result_content": record.result_content,
         "result_published_at": record.result_published_at,
@@ -250,15 +260,14 @@ def log_detail(log_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/logs/{log_id}/block-ip")
-def block_ip_from_log(log_id: int, db: Session = Depends(get_db)):
-    record = db.query(ScrapeLog).filter(ScrapeLog.id == log_id).first()
+async def block_ip_from_log(log_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(ScrapeLog).where(ScrapeLog.id == log_id))
+    record = result.scalar_one_or_none()
     if not record or not record.ip_address:
         raise HTTPException(status_code=404, detail="No IP found on this log")
-    blocked_ips_service.block_ip(db, record.ip_address, reason=f"Blocked from log #{log_id}")
+    await blocked_ips_service.block_ip(db, record.ip_address, reason=f"Blocked from log #{log_id}")
     return {"ok": True, "ip_address": record.ip_address}
 
-
-# ---------- Site settings ----------
 
 @router.post("/settings")
 async def update_site_settings(
@@ -266,7 +275,7 @@ async def update_site_settings(
     scrape_rate_limit_per_minute: int = Form(30),
     logo: UploadFile | None = File(None),
     favicon: UploadFile | None = File(None),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     logo_path = None
     favicon_path = None
@@ -279,7 +288,7 @@ async def update_site_settings(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    record = settings_service.update_settings(
+    record = await settings_service.update_settings(
         db,
         site_name=site_name or None,
         logo_path=logo_path,
@@ -294,30 +303,32 @@ async def update_site_settings(
     }
 
 
-# ---------- Blocked IPs ----------
-
 BLOCKED_IP_SORT_COLUMNS = ["id", "ip_address", "reason", "created_at"]
 
 
 @router.get("/blocked-ips")
-def blocked_ips_datatable(request: Request, db: Session = Depends(get_db)):
+async def blocked_ips_datatable(request: Request, db: AsyncSession = Depends(get_db)):
     params = parse_datatable_params(request)
-    query = db.query(BlockedIp)
+    where = []
 
     if params["search_value"]:
         like = f"%{params['search_value']}%"
-        query = query.filter(or_(BlockedIp.ip_address.ilike(like), BlockedIp.reason.ilike(like)))
+        where.append(or_(BlockedIp.ip_address.ilike(like), BlockedIp.reason.ilike(like)))
 
-    records_total = db.query(BlockedIp).count()
-    records_filtered = query.count()
+    records_total = (await db.execute(select(func.count()).select_from(BlockedIp))).scalar_one()
+    records_filtered = (
+        await db.execute(select(func.count()).select_from(BlockedIp).where(*where))
+    ).scalar_one()
 
+    stmt = select(BlockedIp).where(*where)
     if params["order_col_index"] is not None and params["order_col_index"] < len(BLOCKED_IP_SORT_COLUMNS):
         col = getattr(BlockedIp, BLOCKED_IP_SORT_COLUMNS[params["order_col_index"]])
-        query = query.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+        stmt = stmt.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
     else:
-        query = query.order_by(BlockedIp.id.desc())
+        stmt = stmt.order_by(BlockedIp.id.desc())
 
-    rows = query.offset(params["start"]).limit(params["length"]).all()
+    stmt = stmt.offset(params["start"]).limit(params["length"])
+    rows = (await db.execute(stmt)).scalars().all()
 
     data = [
         {"id": r.id, "ip_address": r.ip_address, "reason": r.reason or "-", "created_at": _iso(r.created_at)}
@@ -327,25 +338,23 @@ def blocked_ips_datatable(request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/blocked-ips")
-def create_blocked_ip(ip_address: str = Form(...), reason: str = Form(""), db: Session = Depends(get_db)):
+async def create_blocked_ip(ip_address: str = Form(...), reason: str = Form(""), db: AsyncSession = Depends(get_db)):
     ip_address = ip_address.strip()
     if not ip_address:
         raise HTTPException(status_code=400, detail="IP address is required")
-    record = blocked_ips_service.block_ip(db, ip_address, reason.strip() or None)
+    record = await blocked_ips_service.block_ip(db, ip_address, reason.strip() or None)
     return {"id": record.id, "ip_address": record.ip_address}
 
 
 @router.delete("/blocked-ips/{block_id}")
-def delete_blocked_ip(block_id: int, db: Session = Depends(get_db)):
-    if not blocked_ips_service.unblock_ip(db, block_id):
+async def delete_blocked_ip(block_id: int, db: AsyncSession = Depends(get_db)):
+    if not await blocked_ips_service.unblock_ip(db, block_id):
         raise HTTPException(status_code=404, detail="Not found")
     return {"ok": True}
 
 
-# ---------- Dashboard stats ----------
-
 @router.get("/dashboard/stats")
-def dashboard_stats(request: Request, db: Session = Depends(get_db)):
+async def dashboard_stats(request: Request, db: AsyncSession = Depends(get_db)):
     qp = request.query_params
     date_to_str = qp.get("to") or datetime.date.today().isoformat()
     date_from_str = qp.get("from") or (datetime.date.today() - datetime.timedelta(days=13)).isoformat()
@@ -355,28 +364,39 @@ def dashboard_stats(request: Request, db: Session = Depends(get_db)):
     if range_start > range_end:
         range_start, range_end = range_end, range_start
 
-    query = db.query(ScrapeLog).filter(
+    where = (
         ScrapeLog.created_at >= f"{range_start} 00:00:00",
         ScrapeLog.created_at <= f"{range_end} 23:59:59",
     )
 
-    total = query.count()
-    success = query.filter(ScrapeLog.status == "success").count()
-    failure = query.filter(ScrapeLog.status.in_(["error", "blocked", "rate_limited"])).count()
+    total = (await db.execute(select(func.count()).select_from(ScrapeLog).where(*where))).scalar_one()
+    success = (
+        await db.execute(
+            select(func.count()).select_from(ScrapeLog).where(*where, ScrapeLog.status == "success")
+        )
+    ).scalar_one()
+    failure = (
+        await db.execute(
+            select(func.count())
+            .select_from(ScrapeLog)
+            .where(*where, ScrapeLog.status.in_(["error", "blocked", "rate_limited"]))
+        )
+    ).scalar_one()
 
     day_col = func.date(ScrapeLog.created_at)
 
-    rows = (
-        query.with_entities(
+    stmt = (
+        select(
             day_col.label("day"),
             func.count(ScrapeLog.id).label("total"),
             func.sum(case((ScrapeLog.status == "success", 1), else_=0)).label("success"),
             func.sum(case((ScrapeLog.status != "success", 1), else_=0)).label("failure"),
         )
+        .where(*where)
         .group_by(day_col)
         .order_by(day_col.asc())
-        .all()
     )
+    rows = (await db.execute(stmt)).all()
     by_day = {str(r.day): {"total": int(r.total), "success": int(r.success or 0), "failure": int(r.failure or 0)} for r in rows}
 
     series = []

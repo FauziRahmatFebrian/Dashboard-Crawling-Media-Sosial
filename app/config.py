@@ -23,7 +23,13 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> str:
-        driver = "mysql+pymysql" if self.db_connection == "mysql" else self.db_connection
+        """Async driver URL — used by the app's own async engine."""
+        if self.db_connection == "mysql":
+            driver = "mysql+aiomysql"
+        elif self.db_connection == "postgresql":
+            driver = "postgresql+asyncpg"
+        else:
+            driver = self.db_connection
         user = quote_plus(self.db_username)
         if self.db_password:
             auth = f"{user}:{quote_plus(self.db_password)}"

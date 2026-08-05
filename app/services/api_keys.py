@@ -1,13 +1,14 @@
 import datetime
 import secrets
 
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import hash_key
 from app.models import ApiKey
 
 
-def create_api_key(db: Session, label: str | None) -> tuple[ApiKey, str]:
+async def create_api_key(db: AsyncSession, label: str | None) -> tuple[ApiKey, str]:
     raw_key = f"sk_{secrets.token_urlsafe(32)}"
     record = ApiKey(
         label=label,
@@ -15,35 +16,37 @@ def create_api_key(db: Session, label: str | None) -> tuple[ApiKey, str]:
         prefix=raw_key[:10],
     )
     db.add(record)
-    db.commit()
-    db.refresh(record)
+    await db.commit()
+    await db.refresh(record)
     return record, raw_key
 
 
-def list_api_keys(db: Session) -> list[ApiKey]:
-    return db.query(ApiKey).order_by(ApiKey.id.desc()).all()
+async def list_api_keys(db: AsyncSession) -> list[ApiKey]:
+    result = await db.execute(select(ApiKey).order_by(ApiKey.id.desc()))
+    return list(result.scalars().all())
 
 
-def get_api_key(db: Session, key_id: int) -> ApiKey | None:
-    return db.query(ApiKey).filter(ApiKey.id == key_id).first()
+async def get_api_key(db: AsyncSession, key_id: int) -> ApiKey | None:
+    result = await db.execute(select(ApiKey).where(ApiKey.id == key_id))
+    return result.scalar_one_or_none()
 
 
-def revoke_api_key(db: Session, key_id: int) -> ApiKey | None:
-    record = get_api_key(db, key_id)
+async def revoke_api_key(db: AsyncSession, key_id: int) -> ApiKey | None:
+    record = await get_api_key(db, key_id)
     if not record:
         return None
     if record.is_active:
         record.is_active = False
         record.revoked_at = datetime.datetime.utcnow()
-        db.commit()
-        db.refresh(record)
+        await db.commit()
+        await db.refresh(record)
     return record
 
 
-def delete_api_key(db: Session, key_id: int) -> bool:
-    record = get_api_key(db, key_id)
+async def delete_api_key(db: AsyncSession, key_id: int) -> bool:
+    record = await get_api_key(db, key_id)
     if not record:
         return False
-    db.delete(record)
-    db.commit()
+    await db.delete(record)
+    await db.commit()
     return True

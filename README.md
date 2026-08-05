@@ -7,7 +7,7 @@
    - Media sosial: `Playwright` (render JS) + fallback meta tag Open Graph.
 2. REST API (`/scrape`) dikonfigurasi via `.env`, hanya butuh parameter `url` + header `X-API-Key`.
 3. Panel admin (login, sidebar + topbar, tema terang) untuk:
-   - **Dashboard** — kartu Total Scan/Sukses/Gagal + grafik total hit per hari (filter rentang tanggal).
+   - **Dashboard** — kartu Total Sx`can/Sukses/Gagal + grafik total hit per hari (filter rentang tanggal).
    - **Playground** — uji `POST /scrape` langsung pakai API key sungguhan, sama seperti pemanggilan dari luar.
    - **API Keys** — generate & revoke, dipakai untuk auth `/scrape` (juga bisa lewat Postman).
    - **Users** — kelola akun yang boleh login ke panel admin.

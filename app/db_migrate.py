@@ -2,7 +2,7 @@ from sqlalchemy import inspect, text
 
 from app.db import engine
 
-COLUMN_MIGRATIONS = {
+MYSQL_COLUMN_MIGRATIONS = {
     "scrape_logs": [
         ("source", "VARCHAR(20) NOT NULL DEFAULT 'api'"),
         ("ip_address", "VARCHAR(64) NULL"),
@@ -17,34 +17,71 @@ COLUMN_MIGRATIONS = {
     ],
 }
 
-COLUMN_TYPE_MIGRATIONS = {
+MYSQL_COLUMN_TYPE_MIGRATIONS = {
     "scrape_logs": [
         ("result_title", "TEXT NULL"),
         ("result_content", "LONGTEXT NULL"),
     ],
 }
 
+POSTGRES_COLUMN_MIGRATIONS = {
+    "scrape_logs": [
+        ("source", "VARCHAR(20) NOT NULL DEFAULT 'api'"),
+        ("ip_address", "VARCHAR(64)"),
+        ("result_title", "VARCHAR(500)"),
+        ("result_content", "TEXT"),
+        ("result_published_at", "VARCHAR(64)"),
+        ("result_updated_at", "VARCHAR(64)"),
+    ],
+    "site_settings": [
+        ("scrape_rate_limit_per_minute", "INTEGER NOT NULL DEFAULT 30"),
+        ("playground_rate_limit_per_minute", "INTEGER NOT NULL DEFAULT 10"),
+    ],
+}
 
-def migrate_existing_columns():
-    inspector = inspect(engine)
-    existing_tables = set(inspector.get_table_names())
+POSTGRES_COLUMN_TYPE_MIGRATIONS = {
+    "scrape_logs": [
+        ("result_title", "TEXT"),
+        ("result_content", "TEXT"),
+    ],
+}
 
-    with engine.begin() as conn:
-        for table, columns in COLUMN_MIGRATIONS.items():
+
+def _get_table_names(sync_conn):
+    return inspect(sync_conn).get_table_names()
+
+
+def _get_column_names(sync_conn, table):
+    return {c["name"] for c in inspect(sync_conn).get_columns(table)}
+
+
+async def migrate_existing_columns():
+    is_postgres = engine.dialect.name == "postgresql"
+    column_migrations = POSTGRES_COLUMN_MIGRATIONS if is_postgres else MYSQL_COLUMN_MIGRATIONS
+    column_type_migrations = POSTGRES_COLUMN_TYPE_MIGRATIONS if is_postgres else MYSQL_COLUMN_TYPE_MIGRATIONS
+    q = '"' if is_postgres else "`"
+
+    async with engine.begin() as conn:
+        existing_tables = set(await conn.run_sync(_get_table_names))
+
+        for table, columns in column_migrations.items():
             if table not in existing_tables:
                 continue
-            existing_columns = {c["name"] for c in inspector.get_columns(table)}
+            existing_columns = await conn.run_sync(_get_column_names, table)
             for column_name, ddl in columns:
                 if column_name in existing_columns:
                     continue
-                conn.execute(text(f"ALTER TABLE `{table}` ADD COLUMN `{column_name}` {ddl}"))
+                await conn.execute(text(f"ALTER TABLE {q}{table}{q} ADD COLUMN {q}{column_name}{q} {ddl}"))
                 print(f"Kolom baru ditambahkan: {table}.{column_name}")
 
-        for table, columns in COLUMN_TYPE_MIGRATIONS.items():
+        for table, columns in column_type_migrations.items():
             if table not in existing_tables:
                 continue
-            existing_columns = {c["name"] for c in inspector.get_columns(table)}
+            existing_columns = await conn.run_sync(_get_column_names, table)
             for column_name, ddl in columns:
                 if column_name not in existing_columns:
                     continue
-                conn.execute(text(f"ALTER TABLE `{table}` MODIFY COLUMN `{column_name}` {ddl}"))
+                if is_postgres:
+                    await conn.execute(text(f"ALTER TABLE {q}{table}{q} ALTER COLUMN {q}{column_name}{q} TYPE {ddl}"))
+                else:
+                    await conn.execute(text(f"ALTER TABLE {q}{table}{q} MODIFY COLUMN {q}{column_name}{q} {ddl}"))

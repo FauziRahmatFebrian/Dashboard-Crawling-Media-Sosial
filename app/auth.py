@@ -2,7 +2,8 @@ import datetime
 import hashlib
 
 from fastapi import Depends, Header, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_db
@@ -19,17 +20,18 @@ def require_admin(x_admin_key: str = Header(..., alias="X-Admin-Key")) -> bool:
     return True
 
 
-def require_api_key(
+async def require_api_key(
     x_api_key: str = Header(..., alias="X-API-Key"),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> ApiKey:
     if not x_api_key:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing X-API-Key header")
 
-    record = db.query(ApiKey).filter(ApiKey.key_hash == hash_key(x_api_key)).first()
+    result = await db.execute(select(ApiKey).where(ApiKey.key_hash == hash_key(x_api_key)))
+    record = result.scalar_one_or_none()
     if not record or not record.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or revoked API key")
 
     record.last_used_at = datetime.datetime.utcnow()
-    db.commit()
+    await db.commit()
     return record
