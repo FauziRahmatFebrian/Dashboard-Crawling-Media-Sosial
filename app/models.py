@@ -94,6 +94,7 @@ class SearchLog(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     query = Column(String(1000), nullable=False)
     status = Column(String(20), nullable=False)
+    duration_seconds = Column(Float, nullable=False, default=0)
     country = Column(String(10), nullable=True)
     language = Column(String(10), nullable=True)
     num = Column(Integer, nullable=True)

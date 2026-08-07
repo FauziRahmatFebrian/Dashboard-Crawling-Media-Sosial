@@ -428,6 +428,63 @@ async def dashboard_stats(request: Request, db: AsyncSession = Depends(get_db)):
     return {"total": total, "success": success, "failure": failure, "series": series}
 
 
+@router.get("/dashboard/search-stats")
+async def dashboard_search_stats(request: Request, db: AsyncSession = Depends(get_db)):
+    qp = request.query_params
+    date_to_str = qp.get("to") or datetime.date.today().isoformat()
+    date_from_str = qp.get("from") or (datetime.date.today() - datetime.timedelta(days=13)).isoformat()
+
+    range_end = datetime.date.fromisoformat(date_to_str)
+    range_start = datetime.date.fromisoformat(date_from_str)
+    if range_start > range_end:
+        range_start, range_end = range_end, range_start
+
+    where = (
+        SearchLog.created_at >= datetime.datetime.combine(range_start, datetime.time.min),
+        SearchLog.created_at <= datetime.datetime.combine(range_end, datetime.time.max),
+    )
+
+    total = (await db.execute(select(func.count()).select_from(SearchLog).where(*where))).scalar_one()
+    success = (
+        await db.execute(
+            select(func.count()).select_from(SearchLog).where(*where, SearchLog.status == "success")
+        )
+    ).scalar_one()
+    failure = (
+        await db.execute(
+            select(func.count())
+            .select_from(SearchLog)
+            .where(*where, SearchLog.status.in_(["error", "blocked", "rate_limited"]))
+        )
+    ).scalar_one()
+
+    day_col = func.date(SearchLog.created_at)
+
+    stmt = (
+        select(
+            day_col.label("day"),
+            func.count(SearchLog.id).label("total"),
+            func.sum(case((SearchLog.status == "success", 1), else_=0)).label("success"),
+            func.sum(case((SearchLog.status != "success", 1), else_=0)).label("failure"),
+        )
+        .where(*where)
+        .group_by(day_col)
+        .order_by(day_col.asc())
+    )
+    rows = (await db.execute(stmt)).all()
+    by_day = {str(r.day): {"total": int(r.total), "success": int(r.success or 0), "failure": int(r.failure or 0)} for r in rows}
+
+    series = []
+    current = range_start
+    while current <= range_end:
+        key = current.isoformat()
+        stats = by_day.get(key, {"total": 0, "success": 0, "failure": 0})
+        series.append({"date": key, **stats})
+        current += datetime.timedelta(days=1)
+
+    return {"total": total, "success": success, "failure": failure, "series": series}
+
+
 @router.get("/search-countries")
 async def search_countries():
     return [
@@ -511,7 +568,7 @@ async def delete_serper_token(token_id: int, db: AsyncSession = Depends(get_db),
     return {"ok": True}
 
 
-SEARCH_LOG_SORT_COLUMNS = {0: "id", 1: "query", 2: "status", 3: "country", 5: "source", 6: "ip_address", 7: "created_at"}
+SEARCH_LOG_SORT_COLUMNS = {0: "id", 1: "query", 2: "status", 3: "duration_seconds", 4: "country", 6: "source", 7: "ip_address", 9: "created_at"}
 
 
 @router.get("/search-logs")
@@ -556,6 +613,7 @@ async def search_logs_datatable(request: Request, db: AsyncSession = Depends(get
             "id": r.id,
             "query": r.query,
             "status": r.status,
+            "duration_seconds": r.duration_seconds,
             "country": r.country or "-",
             "num_results": len(_parse_result(r.result)) if r.status == "success" else 0,
             "api_key_label": (r.api_key.label or r.api_key.prefix) if r.api_key else "-",
@@ -591,6 +649,7 @@ async def search_log_detail(log_id: int, db: AsyncSession = Depends(get_db)):
         "id": record.id,
         "query": record.query,
         "status": record.status,
+        "duration_seconds": record.duration_seconds,
         "country": record.country,
         "language": record.language,
         "num": record.num,

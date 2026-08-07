@@ -32,6 +32,7 @@ $(function () {
       },
       { data: "query", className: "truncate", render: (v) => `<span class="truncate" title="${escapeHtml(v)}">${escapeHtml(v)}</span>` },
       { data: "status", render: searchStatusBadge },
+      { data: "duration_seconds", render: (v) => `${(v || 0).toFixed(2)}s` },
       { data: "country", className: "mono" },
       { data: "num_results" },
       { data: "source", render: (v) => (v === "playground" ? '<span class="badge badge-muted">Playground</span>' : '<span class="badge badge-muted">API</span>') },
@@ -76,6 +77,7 @@ $(function () {
     currentLogId = d.id;
 
     $("#sdStatus").html(searchStatusBadge(d.status));
+    $("#sdDuration").text(`${(d.duration_seconds || 0).toFixed(2)}s`);
     $("#sdCountry").text(d.country || "-");
     $("#sdLanguage").text(d.language || "-");
     $("#sdNumPage").text(`${d.num || "-"} / ${d.page || "-"}`);

@@ -20,6 +20,7 @@ MYSQL_COLUMN_MIGRATIONS = {
     ],
     "search_logs": [
         ("language", "VARCHAR(10) NULL"),
+        ("duration_seconds", "FLOAT NOT NULL DEFAULT 0"),
     ],
 }
 
@@ -48,6 +49,7 @@ POSTGRES_COLUMN_MIGRATIONS = {
     ],
     "search_logs": [
         ("language", "VARCHAR(10)"),
+        ("duration_seconds", "DOUBLE PRECISION NOT NULL DEFAULT 0"),
     ],
 }
 
