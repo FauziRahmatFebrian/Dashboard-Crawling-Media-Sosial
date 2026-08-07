@@ -7,17 +7,24 @@
 <div class="page-header">
   <div>
     <h1>Playground</h1>
-    <p>Test the <code>POST /scrape</code> endpoint directly with an API key — exactly like a call from outside (Postman/other apps).</p>
+    <p>Test the API directly with an API key — exactly like a call from outside (Postman/other apps).</p>
   </div>
 </div>
 
 <div class="card" style="max-width:720px;">
   <div class="form-group">
+    <label for="pgMode">Mode</label>
+    <select id="pgMode">
+      <option value="scrape">Scrape Content</option>
+      <option value="search">Search Google</option>
+    </select>
+  </div>
+  <div class="form-group">
     <label for="pgApiKey">API Key</label>
     <input id="pgApiKey" type="password" placeholder="sk_..." autocomplete="off" />
   </div>
 
-  <div class="form-group" style="margin-bottom:16px;">
+  <div id="pgScrapeFields" class="form-group">
     <label for="pgUrl">URL</label>
     <div style="display:flex; gap:10px; align-items:flex-start;">
       <input id="pgUrl" type="url" placeholder="https://example.com/article or https://www.instagram.com/p/..." style="flex:1;" />
@@ -25,7 +32,35 @@
     </div>
   </div>
 
-  <p id="pgStatus" style="min-height:18px; font-size:13px; color:var(--muted); margin:0;"></p>
+  <div id="pgSearchFields" style="display:none;">
+    <div class="form-group">
+      <label for="pgQuery">Query<span class="label-tag">q</span></label>
+      <input id="pgQuery" type="text" />
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="pgCountry">Country<span class="label-tag">gl</span></label>
+        <select id="pgCountry"></select>
+      </div>
+      <div class="form-group">
+        <label for="pgLanguage">Language<span class="label-tag">hl</span></label>
+        <select id="pgLanguage"></select>
+      </div>
+      <div class="form-group">
+        <label for="pgNum">Num Results</label>
+        <input id="pgNum" type="number" min="1" max="100" value="10" />
+      </div>
+      <div class="form-group">
+        <label for="pgPage">Page</label>
+        <input id="pgPage" type="number" min="1" value="1" />
+      </div>
+      <div class="form-group form-group-btn">
+        <button class="btn btn-primary" id="btnPgSearch" type="button">Search</button>
+      </div>
+    </div>
+  </div>
+
+  <p id="pgStatus" style="min-height:18px; font-size:13px; color:var(--muted); margin-top:4px;"></p>
 </div>
 
 <div class="card" id="pgResultCard" style="max-width:720px; margin-top:20px; display:none;">
@@ -45,6 +80,11 @@
   </div>
   <div class="detail-label" style="margin-bottom:6px;">Content</div>
   <pre id="pgContent" style="white-space:pre-wrap; word-break:break-word; font-family:inherit; font-size:13.5px; line-height:1.6; max-height:420px; overflow-y:auto; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:14px; margin:0;"></pre>
+</div>
+
+<div class="card" id="pgSearchResultCard" style="max-width:720px; margin-top:20px; display:none;">
+  <div class="detail-label" style="margin-bottom:10px;">Results</div>
+  <div id="pgSearchResults"></div>
 </div>
 {% endblock %}
 

@@ -25,3 +25,13 @@ async def require_session_user(
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login required")
     return user
+
+
+async def require_superadmin(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> AdminUser:
+    user = await require_session_user(request, db)
+    if user.role != "superadmin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Superadmin access required")
+    return user

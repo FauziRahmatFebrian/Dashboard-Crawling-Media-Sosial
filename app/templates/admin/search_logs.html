@@ -1,0 +1,115 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Search Logs — {{ site.site_name }}{% endblock %}
+{% block page_title %}Search Logs{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Search Logs</h1>
+    <p>History of /search-google calls: query, status, caller IP, and result/error details.</p>
+  </div>
+</div>
+
+<div class="search-bar-row">
+  <div class="search-bar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <input id="searchLogsSearch" type="text" placeholder="Search query or status..." />
+  </div>
+  <input id="searchLogsDateFrom" type="date" class="date-input" title="From date" />
+  <input id="searchLogsDateTo" type="date" class="date-input" title="To date" />
+  <select id="searchLogsApiKey" class="select-input">
+    <option value="">All API Keys</option>
+  </select>
+  <button class="btn btn-outline" id="btnSearchLogsFilterReset" type="button">Reset</button>
+</div>
+
+<div class="card">
+  <div class="table-scroll">
+    <table id="searchLogsTable" class="dt" style="width:100%">
+      <thead>
+        <tr>
+          <th>No.</th>
+          <th>Query</th>
+          <th>Status</th>
+          <th>Country</th>
+          <th>Results</th>
+          <th>Source</th>
+          <th>IP</th>
+          <th>API Key</th>
+          <th>Time</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalSearchLogDetail">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h3>Search Detail</h3>
+      <button class="modal-close" data-close-modal="modalSearchLogDetail" type="button">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="detail-grid">
+        <div>
+          <div class="detail-label">Status</div>
+          <div class="detail-value" id="sdStatus"></div>
+        </div>
+        <div>
+          <div class="detail-label">Country</div>
+          <div class="detail-value" id="sdCountry"></div>
+        </div>
+        <div>
+          <div class="detail-label">Language</div>
+          <div class="detail-value" id="sdLanguage"></div>
+        </div>
+        <div>
+          <div class="detail-label">Num / Page</div>
+          <div class="detail-value" id="sdNumPage"></div>
+        </div>
+        <div>
+          <div class="detail-label">API Key</div>
+          <div class="detail-value" id="sdApiKey"></div>
+        </div>
+        <div>
+          <div class="detail-label">Caller IP</div>
+          <div class="detail-value" id="sdIp"></div>
+        </div>
+        <div>
+          <div class="detail-label">Source</div>
+          <div class="detail-value" id="sdSource"></div>
+        </div>
+        <div class="full">
+          <div class="detail-label">Query</div>
+          <div class="detail-value" id="sdQuery"></div>
+        </div>
+        <div class="full">
+          <div class="detail-label">Time</div>
+          <div class="detail-value" id="sdCreated"></div>
+        </div>
+      </div>
+
+      <div id="sdErrorWrap" style="display:none; margin-bottom:14px;">
+        <div class="detail-label" style="margin-bottom:6px;">Error Message</div>
+        <div class="error-box" id="sdError"></div>
+      </div>
+
+      <div id="sdResultWrap" style="display:none;">
+        <div class="detail-label" style="margin-bottom:6px;">Result (JSON)</div>
+        <pre id="sdResult" style="white-space:pre-wrap; word-break:break-word; font-family:inherit; font-size:13px; line-height:1.6; max-height:320px; overflow-y:auto; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; margin:0;"></pre>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-danger-soft" type="button" id="btnSearchLogBlockIp">Block This IP</button>
+      <button class="btn btn-outline" type="button" data-close-modal="modalSearchLogDetail">Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ static_asset('admin/search_logs.js') }}"></script>
+{% endblock %}

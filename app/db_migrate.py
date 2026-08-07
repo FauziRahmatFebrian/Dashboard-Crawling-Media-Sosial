@@ -15,6 +15,12 @@ MYSQL_COLUMN_MIGRATIONS = {
         ("scrape_rate_limit_per_minute", "INT NOT NULL DEFAULT 30"),
         ("playground_rate_limit_per_minute", "INT NOT NULL DEFAULT 10"),
     ],
+    "admin_users": [
+        ("role", "VARCHAR(20) NOT NULL DEFAULT 'superadmin'"),
+    ],
+    "search_logs": [
+        ("language", "VARCHAR(10) NULL"),
+    ],
 }
 
 MYSQL_COLUMN_TYPE_MIGRATIONS = {
@@ -36,6 +42,12 @@ POSTGRES_COLUMN_MIGRATIONS = {
     "site_settings": [
         ("scrape_rate_limit_per_minute", "INTEGER NOT NULL DEFAULT 30"),
         ("playground_rate_limit_per_minute", "INTEGER NOT NULL DEFAULT 10"),
+    ],
+    "admin_users": [
+        ("role", "VARCHAR(20) NOT NULL DEFAULT 'superadmin'"),
+    ],
+    "search_logs": [
+        ("language", "VARCHAR(10)"),
     ],
 }
 

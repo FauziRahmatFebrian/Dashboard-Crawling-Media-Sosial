@@ -39,3 +39,17 @@ class ApiKeyOut(BaseModel):
     created_at: datetime
     revoked_at: Optional[datetime] = None
     last_used_at: Optional[datetime] = None
+
+
+class SearchGoogleRequest(BaseModel):
+    query: str
+    num: int = 10
+    country: str = "id"
+    language: str = "en"
+    page: int = 1
+
+
+class SearchResultItem(BaseModel):
+    title: str
+    link: str
+    description: str

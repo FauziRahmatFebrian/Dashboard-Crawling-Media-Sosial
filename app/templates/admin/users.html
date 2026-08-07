@@ -27,6 +27,7 @@
           <th>ID</th>
           <th>Email</th>
           <th>Name</th>
+          <th>Role</th>
           <th>Status</th>
           <th>Created</th>
           <th>Last Login</th>
@@ -59,6 +60,13 @@
           <input id="newUserPassword" name="password" type="password" required minlength="8" />
           <div class="form-hint">Minimum 8 characters.</div>
         </div>
+        <div class="form-group">
+          <label for="newUserRole">Role</label>
+          <select id="newUserRole" name="role" class="select-input" style="width:100%;">
+            <option value="admin">Admin (Dashboard, Playground, Scan Log, Search Log, API Docs)</option>
+            <option value="superadmin">Superadmin (full access)</option>
+          </select>
+        </div>
       </div>
       <div class="modal-footer">
         <button class="btn btn-outline" type="button" data-close-modal="modalNewUser">Cancel</button>
@@ -68,22 +76,38 @@
   </div>
 </div>
 
-<div class="modal-backdrop" id="modalResetPassword">
+<div class="modal-backdrop" id="modalEditUser">
   <div class="modal">
     <div class="modal-header">
-      <h3>Reset Password</h3>
-      <button class="modal-close" data-close-modal="modalResetPassword" type="button">&times;</button>
+      <h3>Edit User</h3>
+      <button class="modal-close" data-close-modal="modalEditUser" type="button">&times;</button>
     </div>
-    <form id="formResetPassword">
-      <input type="hidden" id="resetUserId" />
+    <form id="formEditUser">
+      <input type="hidden" id="editUserId" />
       <div class="modal-body">
         <div class="form-group">
-          <label for="resetPassword">New Password</label>
-          <input id="resetPassword" type="password" required minlength="8" />
+          <label for="editUserEmail">Email</label>
+          <input id="editUserEmail" type="email" required />
+        </div>
+        <div class="form-group">
+          <label for="editUserName">Name</label>
+          <input id="editUserName" type="text" />
+        </div>
+        <div class="form-group">
+          <label for="editUserPassword">New Password</label>
+          <input id="editUserPassword" type="password" minlength="8" placeholder="Leave blank to keep current password" />
+          <div class="form-hint">Leave blank to keep the current password.</div>
+        </div>
+        <div class="form-group">
+          <label for="editUserRole">Role</label>
+          <select id="editUserRole" class="select-input" style="width:100%;">
+            <option value="admin">Admin (Dashboard, Playground, Scan Log, Search Log, API Docs)</option>
+            <option value="superadmin">Superadmin (full access)</option>
+          </select>
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-outline" type="button" data-close-modal="modalResetPassword">Cancel</button>
+        <button class="btn btn-outline" type="button" data-close-modal="modalEditUser">Cancel</button>
         <button class="btn btn-primary" type="submit">Save</button>
       </div>
     </form>

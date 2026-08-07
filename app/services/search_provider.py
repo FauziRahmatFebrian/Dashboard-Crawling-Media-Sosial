@@ -1,0 +1,80 @@
+import json
+
+import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.services import serper_tokens as tokens_service
+from app.services.country_params import get_country_params
+from app.services.language_params import get_language_params
+
+SEARCH_API_URL = "https://google.serper.dev/search"
+
+
+async def run_search(db: AsyncSession, *, query: str, num: int, country: str, language: str, page: int) -> dict:
+    _, params = get_country_params(country)
+    lang_code, lang_name = get_language_params(language)
+    tokens = await tokens_service.get_usable_tokens(db)
+
+    if not tokens:
+        return {"success": False, "error": "No search provider token available", "results": [], "token_id": None}
+
+    payload = {
+        "q": query,
+        "num": max(1, min(num or 10, 100)),
+        "page": max(1, page or 1),
+        "gl": params["gl"],
+        "hl": lang_code,
+    }
+
+    last_error = "No search provider token available"
+
+    async with httpx.AsyncClient(timeout=20) as client:
+        for token in tokens:
+            try:
+                resp = await client.post(
+                    SEARCH_API_URL,
+                    headers={"X-API-KEY": token.token, "Content-Type": "application/json"},
+                    json=payload,
+                )
+            except httpx.HTTPError as exc:
+                last_error = f"Provider connection error: {exc}"
+                await tokens_service.mark_token_result(db, token, status="error", response_snippet=last_error)
+                continue
+
+            if resp.status_code == 200:
+                data = resp.json()
+                await tokens_service.mark_token_result(db, token, status="active", response_snippet=json.dumps(data))
+                organic = data.get("organic") or []
+                results = [
+                    {
+                        "title": item.get("title") or "",
+                        "link": item.get("link") or "",
+                        "description": item.get("snippet") or "",
+                    }
+                    for item in organic
+                ]
+                return {
+                    "success": True,
+                    "results": results,
+                    "token_id": token.id,
+                    "location_requested": params["name"],
+                    "location_used": params["name"],
+                    "google_domain": params["domain_engine"],
+                    "hl": lang_code,
+                    "gl": params["gl"],
+                }
+
+            body_text = resp.text[:2000]
+            if resp.status_code in (401, 403):
+                last_error = f"Provider token rejected (HTTP {resp.status_code})"
+                await tokens_service.mark_token_result(db, token, status="expired", response_snippet=body_text)
+                continue
+            if resp.status_code == 429:
+                last_error = "Provider rate limit reached"
+                await tokens_service.mark_token_result(db, token, status="error", response_snippet=body_text)
+                continue
+
+            last_error = f"Provider error (HTTP {resp.status_code})"
+            await tokens_service.mark_token_result(db, token, status="error", response_snippet=body_text)
+
+    return {"success": False, "error": last_error, "results": [], "token_id": None}

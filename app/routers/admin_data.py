@@ -1,4 +1,5 @@
 import datetime
+import json
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import case, func, or_, select
@@ -6,14 +7,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db import get_db
-from app.models import AdminUser, ApiKey, BlockedIp, ScrapeLog
+from app.models import AdminUser, ApiKey, BlockedIp, ScrapeLog, SearchLog, SerperToken
 from app.services import admin_users as admin_users_service
 from app.services import api_keys as api_keys_service
 from app.services import blocked_ips as blocked_ips_service
+from app.services import serper_tokens as serper_tokens_service
 from app.services import settings as settings_service
+from app.services.country_params import COUNTRY_PARAMS, DEFAULT_COUNTRY
+from app.services.language_params import DEFAULT_LANGUAGE, LANGUAGE_PARAMS
 from app.services.datatable import datatable_response, parse_datatable_params
 from app.services.uploads import save_branding_upload
-from app.session_auth import require_session_user
+from app.session_auth import require_session_user, require_superadmin
 
 router = APIRouter(prefix="/admin/data", tags=["admin-data"], dependencies=[Depends(require_session_user)])
 
@@ -28,7 +32,7 @@ KEY_SORT_COLUMNS = ["id", "label", "prefix", "is_active", "created_at", "last_us
 
 
 @router.get("/keys")
-async def keys_datatable(request: Request, db: AsyncSession = Depends(get_db)):
+async def keys_datatable(request: Request, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
     params = parse_datatable_params(request)
     where = []
 
@@ -67,13 +71,13 @@ async def keys_datatable(request: Request, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/keys")
-async def create_key(label: str = Form(""), db: AsyncSession = Depends(get_db)):
+async def create_key(label: str = Form(""), db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
     record, raw_key = await api_keys_service.create_api_key(db, label.strip() or None)
     return {"id": record.id, "label": record.label, "api_key": raw_key}
 
 
 @router.post("/keys/{key_id}/revoke")
-async def revoke_key(key_id: int, db: AsyncSession = Depends(get_db)):
+async def revoke_key(key_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
     record = await api_keys_service.revoke_api_key(db, key_id)
     if not record:
         raise HTTPException(status_code=404, detail="Key not found")
@@ -81,7 +85,7 @@ async def revoke_key(key_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.delete("/keys/{key_id}")
-async def delete_key(key_id: int, db: AsyncSession = Depends(get_db)):
+async def delete_key(key_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
     if not await api_keys_service.delete_api_key(db, key_id):
         raise HTTPException(status_code=404, detail="Key not found")
     return {"ok": True}
@@ -97,7 +101,7 @@ USER_SORT_COLUMNS = ["id", "email", "name", "is_active", "created_at", "last_log
 
 
 @router.get("/users")
-async def users_datatable(request: Request, db: AsyncSession = Depends(get_db)):
+async def users_datatable(request: Request, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
     params = parse_datatable_params(request)
     where = []
 
@@ -125,6 +129,7 @@ async def users_datatable(request: Request, db: AsyncSession = Depends(get_db)):
             "id": r.id,
             "email": r.email,
             "name": r.name or "-",
+            "role": r.role,
             "is_active": r.is_active,
             "created_at": _iso(r.created_at),
             "last_login_at": _iso(r.last_login_at),
@@ -139,36 +144,48 @@ async def create_user(
     email: str = Form(...),
     name: str = Form(""),
     password: str = Form(...),
+    role: str = Form("admin"),
     db: AsyncSession = Depends(get_db),
+    _su: AdminUser = Depends(require_superadmin),
 ):
     if len(password) < 8:
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    if role not in ("superadmin", "admin"):
+        raise HTTPException(status_code=400, detail="Invalid role")
     if await admin_users_service.get_user_by_email(db, email):
         raise HTTPException(status_code=400, detail="Email already registered")
-    record = await admin_users_service.create_user(db, email, name.strip() or None, password)
-    return {"id": record.id, "email": record.email}
+    record = await admin_users_service.create_user(db, email, name.strip() or None, password, role)
+    return {"id": record.id, "email": record.email, "role": record.role}
 
 
 @router.post("/users/{user_id}/toggle-active")
-async def toggle_user_active(user_id: int, db: AsyncSession = Depends(get_db)):
+async def toggle_user_active(user_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
     record, error = await admin_users_service.toggle_active(db, user_id)
     if error:
         raise HTTPException(status_code=400, detail=error)
     return {"ok": True, "is_active": record.is_active}
 
 
-@router.post("/users/{user_id}/reset-password")
-async def reset_user_password(user_id: int, password: str = Form(...), db: AsyncSession = Depends(get_db)):
-    if len(password) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-    record = await admin_users_service.set_password(db, user_id, password)
-    if not record:
-        raise HTTPException(status_code=404, detail="User not found")
-    return {"ok": True}
+@router.post("/users/{user_id}")
+async def update_user(
+    user_id: int,
+    email: str = Form(...),
+    name: str = Form(""),
+    password: str = Form(""),
+    role: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+    _su: AdminUser = Depends(require_superadmin),
+):
+    record, error = await admin_users_service.update_user(
+        db, user_id, email=email, name=name, password=password or None, role=role,
+    )
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+    return {"id": record.id, "email": record.email, "name": record.name, "role": record.role}
 
 
 @router.delete("/users/{user_id}")
-async def delete_user(user_id: int, db: AsyncSession = Depends(get_db)):
+async def delete_user(user_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
     ok, error = await admin_users_service.delete_user(db, user_id)
     if error:
         raise HTTPException(status_code=400, detail=error)
@@ -276,6 +293,7 @@ async def update_site_settings(
     logo: UploadFile | None = File(None),
     favicon: UploadFile | None = File(None),
     db: AsyncSession = Depends(get_db),
+    _su: AdminUser = Depends(require_superadmin),
 ):
     logo_path = None
     favicon_path = None
@@ -307,7 +325,7 @@ BLOCKED_IP_SORT_COLUMNS = ["id", "ip_address", "reason", "created_at"]
 
 
 @router.get("/blocked-ips")
-async def blocked_ips_datatable(request: Request, db: AsyncSession = Depends(get_db)):
+async def blocked_ips_datatable(request: Request, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
     params = parse_datatable_params(request)
     where = []
 
@@ -338,7 +356,7 @@ async def blocked_ips_datatable(request: Request, db: AsyncSession = Depends(get
 
 
 @router.post("/blocked-ips")
-async def create_blocked_ip(ip_address: str = Form(...), reason: str = Form(""), db: AsyncSession = Depends(get_db)):
+async def create_blocked_ip(ip_address: str = Form(...), reason: str = Form(""), db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
     ip_address = ip_address.strip()
     if not ip_address:
         raise HTTPException(status_code=400, detail="IP address is required")
@@ -347,7 +365,7 @@ async def create_blocked_ip(ip_address: str = Form(...), reason: str = Form(""),
 
 
 @router.delete("/blocked-ips/{block_id}")
-async def delete_blocked_ip(block_id: int, db: AsyncSession = Depends(get_db)):
+async def delete_blocked_ip(block_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
     if not await blocked_ips_service.unblock_ip(db, block_id):
         raise HTTPException(status_code=404, detail="Not found")
     return {"ok": True}
@@ -408,3 +426,191 @@ async def dashboard_stats(request: Request, db: AsyncSession = Depends(get_db)):
         current += datetime.timedelta(days=1)
 
     return {"total": total, "success": success, "failure": failure, "series": series}
+
+
+@router.get("/search-countries")
+async def search_countries():
+    return [
+        {"code": code, "name": params["name"], "is_default": code == DEFAULT_COUNTRY}
+        for code, params in COUNTRY_PARAMS.items()
+    ]
+
+
+@router.get("/search-languages")
+async def search_languages():
+    return [
+        {"code": code, "name": name, "is_default": code == DEFAULT_LANGUAGE}
+        for code, name in sorted(LANGUAGE_PARAMS.items(), key=lambda item: item[1])
+    ]
+
+
+SERPER_TOKEN_SORT_COLUMNS = ["id", "label", "status", "is_active", "created_at", "last_used_at"]
+
+
+@router.get("/serper-tokens")
+async def serper_tokens_datatable(request: Request, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    params = parse_datatable_params(request)
+    where = []
+
+    if params["search_value"]:
+        like = f"%{params['search_value']}%"
+        where.append(or_(SerperToken.label.ilike(like), SerperToken.status.ilike(like)))
+
+    records_total = (await db.execute(select(func.count()).select_from(SerperToken))).scalar_one()
+    records_filtered = (
+        await db.execute(select(func.count()).select_from(SerperToken).where(*where))
+    ).scalar_one()
+
+    stmt = select(SerperToken).where(*where)
+    if params["order_col_index"] is not None and params["order_col_index"] < len(SERPER_TOKEN_SORT_COLUMNS):
+        col = getattr(SerperToken, SERPER_TOKEN_SORT_COLUMNS[params["order_col_index"]])
+        stmt = stmt.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+    else:
+        stmt = stmt.order_by(SerperToken.id.desc())
+
+    stmt = stmt.offset(params["start"]).limit(params["length"])
+    rows = (await db.execute(stmt)).scalars().all()
+
+    data = [
+        {
+            "id": r.id,
+            "label": r.label or "-",
+            "token_preview": (r.token[:6] + "..." + r.token[-4:]) if len(r.token) > 12 else r.token,
+            "status": r.status,
+            "is_active": r.is_active,
+            "created_at": _iso(r.created_at),
+            "last_used_at": _iso(r.last_used_at),
+            "last_response": r.last_response,
+        }
+        for r in rows
+    ]
+    return datatable_response(params["draw"], records_total, records_filtered, data)
+
+
+@router.post("/serper-tokens")
+async def create_serper_token(token: str = Form(...), label: str = Form(""), db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    token = token.strip()
+    if not token:
+        raise HTTPException(status_code=400, detail="Token is required")
+    record = await serper_tokens_service.create_token(db, token, label.strip() or None)
+    return {"id": record.id, "label": record.label}
+
+
+@router.post("/serper-tokens/{token_id}/toggle-active")
+async def toggle_serper_token(token_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    record = await serper_tokens_service.toggle_active(db, token_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Token not found")
+    return {"ok": True, "is_active": record.is_active}
+
+
+@router.delete("/serper-tokens/{token_id}")
+async def delete_serper_token(token_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    if not await serper_tokens_service.delete_token(db, token_id):
+        raise HTTPException(status_code=404, detail="Token not found")
+    return {"ok": True}
+
+
+SEARCH_LOG_SORT_COLUMNS = {0: "id", 1: "query", 2: "status", 3: "country", 5: "source", 6: "ip_address", 7: "created_at"}
+
+
+@router.get("/search-logs")
+async def search_logs_datatable(request: Request, db: AsyncSession = Depends(get_db)):
+    params = parse_datatable_params(request)
+    qp = request.query_params
+    where = []
+
+    if params["search_value"]:
+        like = f"%{params['search_value']}%"
+        where.append(or_(SearchLog.query.ilike(like), SearchLog.status.ilike(like)))
+
+    date_from = (qp.get("date_from") or "").strip()
+    date_to = (qp.get("date_to") or "").strip()
+    if date_from:
+        where.append(SearchLog.created_at >= datetime.datetime.combine(datetime.date.fromisoformat(date_from), datetime.time.min))
+    if date_to:
+        where.append(SearchLog.created_at <= datetime.datetime.combine(datetime.date.fromisoformat(date_to), datetime.time.max))
+
+    api_key_id = (qp.get("api_key_id") or "").strip()
+    if api_key_id.isdigit():
+        where.append(SearchLog.api_key_id == int(api_key_id))
+
+    records_total = (await db.execute(select(func.count()).select_from(SearchLog))).scalar_one()
+    records_filtered = (
+        await db.execute(select(func.count()).select_from(SearchLog).where(*where))
+    ).scalar_one()
+
+    stmt = select(SearchLog).options(selectinload(SearchLog.api_key), selectinload(SearchLog.search_token)).where(*where)
+    col_name = SEARCH_LOG_SORT_COLUMNS.get(params["order_col_index"])
+    if col_name:
+        col = getattr(SearchLog, col_name)
+        stmt = stmt.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+    else:
+        stmt = stmt.order_by(SearchLog.id.desc())
+
+    stmt = stmt.offset(params["start"]).limit(params["length"])
+    rows = (await db.execute(stmt)).scalars().all()
+
+    data = [
+        {
+            "id": r.id,
+            "query": r.query,
+            "status": r.status,
+            "country": r.country or "-",
+            "num_results": len(_parse_result(r.result)) if r.status == "success" else 0,
+            "api_key_label": (r.api_key.label or r.api_key.prefix) if r.api_key else "-",
+            "source": r.source,
+            "ip_address": r.ip_address or "-",
+            "created_at": _iso(r.created_at),
+        }
+        for r in rows
+    ]
+    return datatable_response(params["draw"], records_total, records_filtered, data)
+
+
+def _parse_result(raw: str | None) -> list:
+    if not raw:
+        return []
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return []
+
+
+@router.get("/search-logs/{log_id}")
+async def search_log_detail(log_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(SearchLog)
+        .options(selectinload(SearchLog.api_key), selectinload(SearchLog.search_token))
+        .where(SearchLog.id == log_id)
+    )
+    record = result.scalar_one_or_none()
+    if not record:
+        raise HTTPException(status_code=404, detail="Log not found")
+    return {
+        "id": record.id,
+        "query": record.query,
+        "status": record.status,
+        "country": record.country,
+        "language": record.language,
+        "num": record.num,
+        "page": record.page,
+        "error_message": record.error_message,
+        "api_key_label": (record.api_key.label or record.api_key.prefix) if record.api_key else None,
+        "search_token_label": (record.search_token.label or f"Token #{record.search_token.id}") if record.search_token else None,
+        "source": record.source,
+        "ip_address": record.ip_address,
+        "ip_blocked": await blocked_ips_service.is_blocked(db, record.ip_address) if record.ip_address else False,
+        "result": _parse_result(record.result),
+        "created_at": _iso(record.created_at),
+    }
+
+
+@router.post("/search-logs/{log_id}/block-ip")
+async def block_ip_from_search_log(log_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(SearchLog).where(SearchLog.id == log_id))
+    record = result.scalar_one_or_none()
+    if not record or not record.ip_address:
+        raise HTTPException(status_code=404, detail="No IP found on this log")
+    await blocked_ips_service.block_ip(db, record.ip_address, reason=f"Blocked from search log #{log_id}")
+    return {"ok": True, "ip_address": record.ip_address}

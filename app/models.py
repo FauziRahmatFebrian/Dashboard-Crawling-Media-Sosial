@@ -27,6 +27,7 @@ class AdminUser(Base):
     email = Column(String(255), unique=True, nullable=False, index=True)
     name = Column(String(255), nullable=True)
     password_hash = Column(String(255), nullable=False)
+    role = Column(String(20), nullable=False, default="superadmin")
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
     last_login_at = Column(DateTime, nullable=True)
@@ -72,3 +73,38 @@ class BlockedIp(Base):
     ip_address = Column(String(64), unique=True, nullable=False, index=True)
     reason = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+
+class SerperToken(Base):
+    __tablename__ = "serper_tokens"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    token = Column(String(255), unique=True, nullable=False)
+    label = Column(String(255), nullable=True)
+    status = Column(String(20), nullable=False, default="active")
+    is_active = Column(Boolean, default=True, nullable=False)
+    last_response = Column(Text, nullable=True)
+    last_used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+
+class SearchLog(Base):
+    __tablename__ = "search_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    query = Column(String(1000), nullable=False)
+    status = Column(String(20), nullable=False)
+    country = Column(String(10), nullable=True)
+    language = Column(String(10), nullable=True)
+    num = Column(Integer, nullable=True)
+    page = Column(Integer, nullable=True)
+    result = Column(Text().with_variant(mysql.LONGTEXT(), "mysql"), nullable=True)
+    error_message = Column(Text, nullable=True)
+    api_key_id = Column(Integer, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True)
+    search_token_id = Column(Integer, ForeignKey("serper_tokens.id", ondelete="SET NULL"), nullable=True)
+    source = Column(String(20), nullable=False, default="api")
+    ip_address = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False, index=True)
+
+    api_key = relationship("ApiKey")
+    search_token = relationship("SerperToken")

@@ -101,6 +101,8 @@ async def keys_page(request: Request, db: AsyncSession = Depends(get_db)):
     user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
+    if user.role != "superadmin":
+        return RedirectResponse("/admin/dashboard", status_code=303)
     return await render(request, db, "admin/keys.html", user=user, active_nav="keys")
 
 
@@ -109,6 +111,8 @@ async def users_page(request: Request, db: AsyncSession = Depends(get_db)):
     user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
+    if user.role != "superadmin":
+        return RedirectResponse("/admin/dashboard", status_code=303)
     return await render(request, db, "admin/users.html", user=user, active_nav="users")
 
 
@@ -125,7 +129,27 @@ async def blocked_ips_page(request: Request, db: AsyncSession = Depends(get_db))
     user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
+    if user.role != "superadmin":
+        return RedirectResponse("/admin/dashboard", status_code=303)
     return await render(request, db, "admin/blocked_ips.html", user=user, active_nav="blocked_ips")
+
+
+@router.get("/serper-tokens")
+async def serper_tokens_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
+    if not user:
+        return RedirectResponse("/admin/login", status_code=303)
+    if user.role != "superadmin":
+        return RedirectResponse("/admin/dashboard", status_code=303)
+    return await render(request, db, "admin/serper_tokens.html", user=user, active_nav="serper_tokens")
+
+
+@router.get("/search-logs")
+async def search_logs_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
+    if not user:
+        return RedirectResponse("/admin/login", status_code=303)
+    return await render(request, db, "admin/search_logs.html", user=user, active_nav="search_logs")
 
 
 @router.get("/settings")
@@ -133,4 +157,6 @@ async def settings_page(request: Request, db: AsyncSession = Depends(get_db)):
     user = await get_session_user(request, db)
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
+    if user.role != "superadmin":
+        return RedirectResponse("/admin/dashboard", status_code=303)
     return await render(request, db, "admin/settings.html", user=user, active_nav="settings")

@@ -466,6 +466,19 @@ table.dt tbody tr:hover { background: #fafbfc; }
 .badge-danger { background: var(--danger-soft); color: var(--danger); }
 .badge-muted { background: var(--bg); color: var(--muted); }
 
+.label-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  background: var(--accent-soft);
+  color: var(--accent);
+  vertical-align: middle;
+}
+
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
 .truncate { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -662,7 +675,11 @@ table.dt tbody tr:hover { background: #fafbfc; }
 .form-group input[type="text"],
 .form-group input[type="email"],
 .form-group input[type="password"],
-.form-group input[type="file"] {
+.form-group input[type="file"],
+.form-group input[type="url"],
+.form-group input[type="number"],
+.form-group input[type="date"],
+.form-group select {
   width: 100%;
   padding: 9px 11px;
   border: 1px solid var(--border);
@@ -671,7 +688,16 @@ table.dt tbody tr:hover { background: #fafbfc; }
   background: var(--bg);
   color: var(--text);
 }
-.form-group input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.form-group input:focus, .form-group select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px 16px;
+  margin-bottom: 14px;
+}
+.form-row .form-group { margin-bottom: 0; }
+.form-row .form-group-btn { display: flex; align-items: flex-end; }
+.form-row .form-group-btn .btn { width: 100%; }
 .form-hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
 
 .raw-key-box {

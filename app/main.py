@@ -16,13 +16,14 @@ from app.browser_manager import close_browser
 from app.config import settings
 from app.db import Base, engine, get_db
 from app.db_migrate import migrate_existing_columns
-from app.routers import admin_data, admin_panel, keys, scrape
+from app.routers import admin_data, admin_panel, keys, scrape, search
 from app.session_auth import get_session_user, require_session_user
 
 BASE_DIR = Path(__file__).resolve().parent
 
 DOCS_ALLOWED_OPERATIONS = {
     ("/scrape", "POST"),
+    ("/search-google", "POST"),
     ("/api/admin/keys/{key_id}/revoke", "POST"),
 }
 
@@ -57,11 +58,13 @@ app.add_middleware(
     session_cookie="ecabvc_session",
     same_site="lax",
     https_only=False,
+    max_age=60 * 60 * 12,
 )
 
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 app.include_router(scrape.router)
+app.include_router(search.router)
 app.include_router(keys.router)
 app.include_router(admin_panel.router)
 app.include_router(admin_data.router)
@@ -99,7 +102,7 @@ async def admin_openapi(_user=Depends(require_session_user)):
         get_openapi(
             title=f"{app.title} API",
             version=app.version,
-            description="Cara pakai endpoint /scrape dan revoke API key.",
+            description="Cara pakai endpoint /scrape, /search-google, dan revoke API key.",
             routes=_docs_routes(),
         )
     )

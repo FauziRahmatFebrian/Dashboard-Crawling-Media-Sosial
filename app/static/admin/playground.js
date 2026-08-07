@@ -1,4 +1,101 @@
 $(function () {
+  adminFetch("/admin/data/search-countries").then(async (res) => {
+    if (!res.ok) return;
+    const countries = await res.json();
+    const select = $("#pgCountry");
+    countries.forEach((c) => {
+      const opt = $("<option></option>").attr("value", c.code).text(`${c.name} (${c.code})`);
+      if (c.is_default) opt.attr("selected", "selected");
+      select.append(opt);
+    });
+  });
+
+  adminFetch("/admin/data/search-languages").then(async (res) => {
+    if (!res.ok) return;
+    const languages = await res.json();
+    const select = $("#pgLanguage");
+    languages.forEach((l) => {
+      const opt = $("<option></option>").attr("value", l.code).text(`${l.name} (${l.code})`);
+      if (l.is_default) opt.attr("selected", "selected");
+      select.append(opt);
+    });
+  });
+
+  $("#pgMode").on("change", () => {
+    const mode = $("#pgMode").val();
+    $("#pgScrapeFields").toggle(mode === "scrape");
+    $("#pgSearchFields").toggle(mode === "search");
+    $("#pgResultCard").hide();
+    $("#pgSearchResultCard").hide();
+    $("#pgStatus").text("");
+  });
+
+  $("#btnPgSearch").on("click", async () => {
+    const apiKey = $("#pgApiKey").val().trim();
+    const query = $("#pgQuery").val().trim();
+    const country = $("#pgCountry").val();
+    const language = $("#pgLanguage").val();
+    const num = parseInt($("#pgNum").val(), 10) || 10;
+    const page = parseInt($("#pgPage").val(), 10) || 1;
+
+    if (!apiKey) {
+      showToast("Enter an API key first", true);
+      return;
+    }
+    if (!query) {
+      showToast("Enter a search query first", true);
+      return;
+    }
+
+    $("#btnPgSearch").prop("disabled", true).text("Processing...");
+    $("#pgStatus").text("Searching...").css("color", "var(--muted)");
+    $("#pgSearchResultCard").hide();
+
+    try {
+      const res = await fetch("/search-google", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-Key": apiKey,
+        },
+        body: JSON.stringify({ query, num, country, language, page }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        let msg = data.detail || "Failed to fetch search results";
+        if (res.status === 401) msg = "Invalid or revoked API key";
+        if (res.status === 403) msg = data.detail || "Access denied (IP blocked)";
+        if (res.status === 429) msg = data.detail || "Rate limit reached, try again later";
+        $("#pgStatus").text(msg).css("color", "var(--danger)");
+        return;
+      }
+
+      const results = Array.isArray(data) ? data : [];
+      $("#pgStatus").text(`Success. ${results.length} result(s).`).css("color", "var(--success)");
+
+      const container = $("#pgSearchResults").empty();
+      if (!results.length) {
+        container.append('<p style="color:var(--muted);">No results.</p>');
+      } else {
+        results.forEach((r) => {
+          container.append(`
+            <div style="padding:12px 0; border-bottom:1px solid var(--border);">
+              <div style="font-weight:600; margin-bottom:4px;"><a href="${r.link}" target="_blank" rel="noopener">${escapeHtml(r.title || "-")}</a></div>
+              <div style="font-size:12.5px; color:var(--muted); word-break:break-all; margin-bottom:4px;">${escapeHtml(r.link || "-")}</div>
+              <div style="font-size:13.5px; line-height:1.5;">${escapeHtml(r.description || "-")}</div>
+            </div>
+          `);
+        });
+      }
+      $("#pgSearchResultCard").show();
+    } catch (e) {
+      $("#pgStatus").text("A network error occurred").css("color", "var(--danger)");
+    } finally {
+      $("#btnPgSearch").prop("disabled", false).text("Search");
+    }
+  });
+
   $("#btnPgExtract").on("click", async () => {
     const apiKey = $("#pgApiKey").val().trim();
     const url = $("#pgUrl").val().trim();
