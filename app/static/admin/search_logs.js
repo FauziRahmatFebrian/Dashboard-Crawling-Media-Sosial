@@ -5,6 +5,12 @@ function searchStatusBadge(status) {
   return '<span class="badge badge-danger">Error</span>';
 }
 
+function providerBadge(provider) {
+  return provider === "google"
+    ? '<span class="badge badge-muted">Google Search API</span>'
+    : '<span class="badge badge-muted">Serper API</span>';
+}
+
 $(function () {
   let currentIp = null;
   let currentLogId = null;
@@ -32,6 +38,7 @@ $(function () {
       },
       { data: "query", className: "truncate", render: (v) => `<span class="truncate" title="${escapeHtml(v)}">${escapeHtml(v)}</span>` },
       { data: "status", render: searchStatusBadge },
+      { data: "provider", render: providerBadge },
       { data: "duration_seconds", render: (v) => `${(v || 0).toFixed(2)}s` },
       { data: "country", className: "mono" },
       { data: "num_results" },
@@ -77,6 +84,7 @@ $(function () {
     currentLogId = d.id;
 
     $("#sdStatus").html(searchStatusBadge(d.status));
+    $("#sdProvider").html(providerBadge(d.provider));
     $("#sdDuration").text(`${(d.duration_seconds || 0).toFixed(2)}s`);
     $("#sdCountry").text(d.country || "-");
     $("#sdLanguage").text(d.language || "-");

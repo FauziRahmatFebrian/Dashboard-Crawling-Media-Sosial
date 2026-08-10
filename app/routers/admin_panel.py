@@ -144,6 +144,16 @@ async def serper_tokens_page(request: Request, db: AsyncSession = Depends(get_db
     return await render(request, db, "admin/serper_tokens.html", user=user, active_nav="serper_tokens")
 
 
+@router.get("/google-tokens")
+async def google_tokens_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
+    if not user:
+        return RedirectResponse("/admin/login", status_code=303)
+    if user.role != "superadmin":
+        return RedirectResponse("/admin/dashboard", status_code=303)
+    return await render(request, db, "admin/google_tokens.html", user=user, active_nav="google_tokens")
+
+
 @router.get("/search-logs")
 async def search_logs_page(request: Request, db: AsyncSession = Depends(get_db)):
     user = await get_session_user(request, db)

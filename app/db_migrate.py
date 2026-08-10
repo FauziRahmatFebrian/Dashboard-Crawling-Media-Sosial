@@ -21,6 +21,8 @@ MYSQL_COLUMN_MIGRATIONS = {
     "search_logs": [
         ("language", "VARCHAR(10) NULL"),
         ("duration_seconds", "FLOAT NOT NULL DEFAULT 0"),
+        ("provider", "VARCHAR(20) NOT NULL DEFAULT 'serper'"),
+        ("google_token_id", "INT NULL"),
     ],
 }
 
@@ -50,6 +52,8 @@ POSTGRES_COLUMN_MIGRATIONS = {
     "search_logs": [
         ("language", "VARCHAR(10)"),
         ("duration_seconds", "DOUBLE PRECISION NOT NULL DEFAULT 0"),
+        ("provider", "VARCHAR(20) NOT NULL DEFAULT 'serper'"),
+        ("google_token_id", "INTEGER"),
     ],
 }
 

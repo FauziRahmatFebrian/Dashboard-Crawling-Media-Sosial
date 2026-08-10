@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 
 class ScrapeRequest(BaseModel):
@@ -47,6 +47,7 @@ class SearchGoogleRequest(BaseModel):
     country: str = "id"
     language: str = "en"
     page: int = 1
+    provider: str = Field("serper", description="Which search provider to use: 'google' or 'serper'")
 
 
 class SearchResultItem(BaseModel):

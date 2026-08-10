@@ -66,15 +66,20 @@ $(function () {
       token: $("#newTokenValue").val(),
       label: $("#newTokenLabel").val(),
     });
-    const res = await adminFetch("/admin/data/serper-tokens", { method: "POST", body });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showToast(err.detail || "Failed to add token", true);
-      return;
+    $("#btnSaveToken").prop("disabled", true).text("Validating...");
+    try {
+      const res = await adminFetch("/admin/data/serper-tokens", { method: "POST", body });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.detail || "Failed to add token", true);
+        return;
+      }
+      closeModal("modalNewToken");
+      table.ajax.reload(null, false);
+      showToast("Token added successfully");
+    } finally {
+      $("#btnSaveToken").prop("disabled", false).text("Add");
     }
-    closeModal("modalNewToken");
-    table.ajax.reload(null, false);
-    showToast("Token added successfully");
   });
 
   window.toggleToken = async (id) => {

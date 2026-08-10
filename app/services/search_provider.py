@@ -10,6 +10,22 @@ from app.services.language_params import get_language_params
 SEARCH_API_URL = "https://google.serper.dev/search"
 
 
+async def ping_token(token: str) -> tuple[bool, str]:
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(
+                SEARCH_API_URL,
+                headers={"X-API-KEY": token, "Content-Type": "application/json"},
+                json={"q": "test", "num": 1},
+            )
+    except httpx.HTTPError as exc:
+        return False, f"Connection error: {exc}"
+
+    if resp.status_code == 200:
+        return True, resp.text[:4000]
+    return False, f"HTTP {resp.status_code}: {resp.text[:500]}"
+
+
 async def run_search(db: AsyncSession, *, query: str, num: int, country: str, language: str, page: int) -> dict:
     _, params = get_country_params(country)
     lang_code, lang_name = get_language_params(language)

@@ -55,10 +55,11 @@
           <label for="newTokenValue">Token</label>
           <input id="newTokenValue" name="token" type="text" required placeholder="Serper API key" autocomplete="off" />
         </div>
+        <p class="form-hint">The token is verified with a live test query before it can be saved.</p>
       </div>
       <div class="modal-footer">
         <button class="btn btn-outline" type="button" data-close-modal="modalNewToken">Cancel</button>
-        <button class="btn btn-primary" type="submit">Add</button>
+        <button class="btn btn-primary" id="btnSaveToken" type="submit">Add</button>
       </div>
     </form>
   </div>

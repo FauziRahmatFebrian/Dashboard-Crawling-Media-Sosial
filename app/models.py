@@ -88,6 +88,20 @@ class SerperToken(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
 
+class GoogleSearchToken(Base):
+    __tablename__ = "google_search_tokens"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    api_key = Column(String(255), unique=True, nullable=False)
+    cx = Column(String(255), nullable=False)
+    label = Column(String(255), nullable=True)
+    status = Column(String(20), nullable=False, default="active")
+    is_active = Column(Boolean, default=True, nullable=False)
+    last_response = Column(Text, nullable=True)
+    last_used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+
 class SearchLog(Base):
     __tablename__ = "search_logs"
 
@@ -95,6 +109,7 @@ class SearchLog(Base):
     query = Column(String(1000), nullable=False)
     status = Column(String(20), nullable=False)
     duration_seconds = Column(Float, nullable=False, default=0)
+    provider = Column(String(20), nullable=False, default="serper")
     country = Column(String(10), nullable=True)
     language = Column(String(10), nullable=True)
     num = Column(Integer, nullable=True)
@@ -103,9 +118,11 @@ class SearchLog(Base):
     error_message = Column(Text, nullable=True)
     api_key_id = Column(Integer, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True)
     search_token_id = Column(Integer, ForeignKey("serper_tokens.id", ondelete="SET NULL"), nullable=True)
+    google_token_id = Column(Integer, ForeignKey("google_search_tokens.id", ondelete="SET NULL"), nullable=True)
     source = Column(String(20), nullable=False, default="api")
     ip_address = Column(String(64), nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False, index=True)
 
     api_key = relationship("ApiKey")
     search_token = relationship("SerperToken")
+    google_token = relationship("GoogleSearchToken")

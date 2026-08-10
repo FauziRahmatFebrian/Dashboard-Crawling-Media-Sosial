@@ -3,6 +3,10 @@
 {% block title %}Playground — {{ site.site_name }}{% endblock %}
 {% block page_title %}Playground{% endblock %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+{% endblock %}
+
 {% block content %}
 <div class="page-header">
   <div>
@@ -34,10 +38,17 @@
 
   <div id="pgSearchFields" style="display:none;">
     <div class="form-group">
+      <label for="pgProvider">Provider</label>
+      <select id="pgProvider">
+        <option value="serper">Serper</option>
+        <option value="google">Google Search API</option>
+      </select>
+    </div>
+    <div class="form-group">
       <label for="pgQuery">Query<span class="label-tag">q</span></label>
       <input id="pgQuery" type="text" />
     </div>
-    <div class="form-row">
+    <div class="form-row" style="grid-template-columns: 1fr 1fr;">
       <div class="form-group">
         <label for="pgCountry">Country<span class="label-tag">gl</span></label>
         <select id="pgCountry"></select>
@@ -46,6 +57,8 @@
         <label for="pgLanguage">Language<span class="label-tag">hl</span></label>
         <select id="pgLanguage"></select>
       </div>
+    </div>
+    <div class="form-row">
       <div class="form-group">
         <label for="pgNum">Num Results</label>
         <input id="pgNum" type="number" min="1" max="100" value="10" />
@@ -89,5 +102,6 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="{{ static_asset('admin/playground.js') }}"></script>
 {% endblock %}

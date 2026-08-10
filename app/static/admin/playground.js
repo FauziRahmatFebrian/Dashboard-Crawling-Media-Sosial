@@ -1,4 +1,13 @@
 $(function () {
+  let searchSelect2Ready = false;
+
+  function initSearchSelect2() {
+    if (searchSelect2Ready) return;
+    searchSelect2Ready = true;
+    $("#pgCountry").select2({ width: "100%", placeholder: "Select country", dropdownParent: $("#pgSearchFields") });
+    $("#pgLanguage").select2({ width: "100%", placeholder: "Select language", dropdownParent: $("#pgSearchFields") });
+  }
+
   adminFetch("/admin/data/search-countries").then(async (res) => {
     if (!res.ok) return;
     const countries = await res.json();
@@ -8,6 +17,7 @@ $(function () {
       if (c.is_default) opt.attr("selected", "selected");
       select.append(opt);
     });
+    select.trigger("change");
   });
 
   adminFetch("/admin/data/search-languages").then(async (res) => {
@@ -19,6 +29,7 @@ $(function () {
       if (l.is_default) opt.attr("selected", "selected");
       select.append(opt);
     });
+    select.trigger("change");
   });
 
   $("#pgMode").on("change", () => {
@@ -28,10 +39,12 @@ $(function () {
     $("#pgResultCard").hide();
     $("#pgSearchResultCard").hide();
     $("#pgStatus").text("");
+    if (mode === "search") initSearchSelect2();
   });
 
   $("#btnPgSearch").on("click", async () => {
     const apiKey = $("#pgApiKey").val().trim();
+    const provider = $("#pgProvider").val();
     const query = $("#pgQuery").val().trim();
     const country = $("#pgCountry").val();
     const language = $("#pgLanguage").val();
@@ -58,7 +71,7 @@ $(function () {
           "Content-Type": "application/json",
           "X-API-Key": apiKey,
         },
-        body: JSON.stringify({ query, num, country, language, page }),
+        body: JSON.stringify({ query, num, country, language, page, provider }),
       });
       const data = await res.json().catch(() => ({}));
 

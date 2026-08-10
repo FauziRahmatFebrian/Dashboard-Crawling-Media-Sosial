@@ -7,10 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db import get_db
-from app.models import AdminUser, ApiKey, BlockedIp, ScrapeLog, SearchLog, SerperToken
+from app.models import AdminUser, ApiKey, BlockedIp, GoogleSearchToken, ScrapeLog, SearchLog, SerperToken
 from app.services import admin_users as admin_users_service
 from app.services import api_keys as api_keys_service
 from app.services import blocked_ips as blocked_ips_service
+from app.services import google_search_provider
+from app.services import google_tokens as google_tokens_service
+from app.services import search_provider
 from app.services import serper_tokens as serper_tokens_service
 from app.services import settings as settings_service
 from app.services.country_params import COUNTRY_PARAMS, DEFAULT_COUNTRY
@@ -549,7 +552,11 @@ async def create_serper_token(token: str = Form(...), label: str = Form(""), db:
     token = token.strip()
     if not token:
         raise HTTPException(status_code=400, detail="Token is required")
+    ok, detail = await search_provider.ping_token(token)
+    if not ok:
+        raise HTTPException(status_code=400, detail=f"Token validation failed: {detail}")
     record = await serper_tokens_service.create_token(db, token, label.strip() or None)
+    await serper_tokens_service.mark_token_result(db, record, status="active", response_snippet=detail)
     return {"id": record.id, "label": record.label}
 
 
@@ -568,7 +575,86 @@ async def delete_serper_token(token_id: int, db: AsyncSession = Depends(get_db),
     return {"ok": True}
 
 
-SEARCH_LOG_SORT_COLUMNS = {0: "id", 1: "query", 2: "status", 3: "duration_seconds", 4: "country", 6: "source", 7: "ip_address", 9: "created_at"}
+GOOGLE_TOKEN_SORT_COLUMNS = ["id", "label", "status", "is_active", "created_at", "last_used_at"]
+
+
+@router.get("/google-tokens")
+async def google_tokens_datatable(request: Request, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    params = parse_datatable_params(request)
+    where = []
+
+    if params["search_value"]:
+        like = f"%{params['search_value']}%"
+        where.append(or_(GoogleSearchToken.label.ilike(like), GoogleSearchToken.status.ilike(like)))
+
+    records_total = (await db.execute(select(func.count()).select_from(GoogleSearchToken))).scalar_one()
+    records_filtered = (
+        await db.execute(select(func.count()).select_from(GoogleSearchToken).where(*where))
+    ).scalar_one()
+
+    stmt = select(GoogleSearchToken).where(*where)
+    if params["order_col_index"] is not None and params["order_col_index"] < len(GOOGLE_TOKEN_SORT_COLUMNS):
+        col = getattr(GoogleSearchToken, GOOGLE_TOKEN_SORT_COLUMNS[params["order_col_index"]])
+        stmt = stmt.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+    else:
+        stmt = stmt.order_by(GoogleSearchToken.id.desc())
+
+    stmt = stmt.offset(params["start"]).limit(params["length"])
+    rows = (await db.execute(stmt)).scalars().all()
+
+    data = [
+        {
+            "id": r.id,
+            "label": r.label or "-",
+            "api_key_preview": (r.api_key[:6] + "..." + r.api_key[-4:]) if len(r.api_key) > 12 else r.api_key,
+            "cx": r.cx,
+            "status": r.status,
+            "is_active": r.is_active,
+            "created_at": _iso(r.created_at),
+            "last_used_at": _iso(r.last_used_at),
+            "last_response": r.last_response,
+        }
+        for r in rows
+    ]
+    return datatable_response(params["draw"], records_total, records_filtered, data)
+
+
+@router.post("/google-tokens")
+async def create_google_token(
+    api_key: str = Form(...),
+    cx: str = Form(...),
+    label: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+    _su: AdminUser = Depends(require_superadmin),
+):
+    api_key = api_key.strip()
+    cx = cx.strip()
+    if not api_key or not cx:
+        raise HTTPException(status_code=400, detail="API key and Search Engine ID (cx) are required")
+    ok, detail = await google_search_provider.ping_credentials(api_key, cx)
+    if not ok:
+        raise HTTPException(status_code=400, detail=f"Credential validation failed: {detail}")
+    record = await google_tokens_service.create_token(db, api_key, cx, label.strip() or None)
+    await google_tokens_service.mark_token_result(db, record, status="active", response_snippet=detail)
+    return {"id": record.id, "label": record.label}
+
+
+@router.post("/google-tokens/{token_id}/toggle-active")
+async def toggle_google_token(token_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    record = await google_tokens_service.toggle_active(db, token_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Token not found")
+    return {"ok": True, "is_active": record.is_active}
+
+
+@router.delete("/google-tokens/{token_id}")
+async def delete_google_token(token_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    if not await google_tokens_service.delete_token(db, token_id):
+        raise HTTPException(status_code=404, detail="Token not found")
+    return {"ok": True}
+
+
+SEARCH_LOG_SORT_COLUMNS = {0: "id", 1: "query", 2: "status", 3: "provider", 4: "duration_seconds", 5: "country", 7: "source", 8: "ip_address", 10: "created_at"}
 
 
 @router.get("/search-logs")
@@ -613,6 +699,7 @@ async def search_logs_datatable(request: Request, db: AsyncSession = Depends(get
             "id": r.id,
             "query": r.query,
             "status": r.status,
+            "provider": r.provider,
             "duration_seconds": r.duration_seconds,
             "country": r.country or "-",
             "num_results": len(_parse_result(r.result)) if r.status == "success" else 0,
@@ -639,16 +726,22 @@ def _parse_result(raw: str | None) -> list:
 async def search_log_detail(log_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(SearchLog)
-        .options(selectinload(SearchLog.api_key), selectinload(SearchLog.search_token))
+        .options(selectinload(SearchLog.api_key), selectinload(SearchLog.search_token), selectinload(SearchLog.google_token))
         .where(SearchLog.id == log_id)
     )
     record = result.scalar_one_or_none()
     if not record:
         raise HTTPException(status_code=404, detail="Log not found")
+    token_label = None
+    if record.provider == "google" and record.google_token:
+        token_label = record.google_token.label or f"Token #{record.google_token.id}"
+    elif record.search_token:
+        token_label = record.search_token.label or f"Token #{record.search_token.id}"
     return {
         "id": record.id,
         "query": record.query,
         "status": record.status,
+        "provider": record.provider,
         "duration_seconds": record.duration_seconds,
         "country": record.country,
         "language": record.language,
@@ -656,7 +749,7 @@ async def search_log_detail(log_id: int, db: AsyncSession = Depends(get_db)):
         "page": record.page,
         "error_message": record.error_message,
         "api_key_label": (record.api_key.label or record.api_key.prefix) if record.api_key else None,
-        "search_token_label": (record.search_token.label or f"Token #{record.search_token.id}") if record.search_token else None,
+        "search_token_label": token_label,
         "source": record.source,
         "ip_address": record.ip_address,
         "ip_blocked": await blocked_ips_service.is_blocked(db, record.ip_address) if record.ip_address else False,
