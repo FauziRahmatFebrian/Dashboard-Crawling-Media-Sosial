@@ -24,6 +24,20 @@ MYSQL_COLUMN_MIGRATIONS = {
         ("provider", "VARCHAR(20) NOT NULL DEFAULT 'serper'"),
         ("google_token_id", "INT NULL"),
     ],
+    "social_media_cookies": [
+        ("tipe", "VARCHAR(50) NOT NULL"),
+        ("file_path", "VARCHAR(255) NOT NULL"),
+        ("status", "VARCHAR(20) NOT NULL DEFAULT 'active'"),
+        ("last_response", "LONGTEXT NULL"),
+        ("created_at", "DATETIME NULL"),
+    ],
+    "proxies": [
+        ("provider", "VARCHAR(255) NOT NULL"),
+        ("proxy", "VARCHAR(255) NOT NULL"),
+        ("status", "VARCHAR(20) NOT NULL DEFAULT 'active'"),
+        ("last_response", "LONGTEXT NULL"),
+        ("created_at", "DATETIME NULL"),
+    ],
 }
 
 MYSQL_COLUMN_TYPE_MIGRATIONS = {
@@ -54,6 +68,20 @@ POSTGRES_COLUMN_MIGRATIONS = {
         ("duration_seconds", "DOUBLE PRECISION NOT NULL DEFAULT 0"),
         ("provider", "VARCHAR(20) NOT NULL DEFAULT 'serper'"),
         ("google_token_id", "INTEGER"),
+    ],
+    "social_media_cookies": [
+        ("tipe", "VARCHAR(50) NOT NULL"),
+        ("file_path", "VARCHAR(255) NOT NULL"),
+        ("status", "VARCHAR(20) NOT NULL DEFAULT 'active'"),
+        ("last_response", "TEXT"),
+        ("created_at", "TIMESTAMP"),
+    ],
+    "proxies": [
+        ("provider", "VARCHAR(255) NOT NULL"),
+        ("proxy", "VARCHAR(255) NOT NULL"),
+        ("status", "VARCHAR(20) NOT NULL DEFAULT 'active'"),
+        ("last_response", "TEXT"),
+        ("created_at", "TIMESTAMP"),
     ],
 }
 

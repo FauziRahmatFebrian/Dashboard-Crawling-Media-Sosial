@@ -66,7 +66,7 @@ async def seed_superadmin():
         if await admin_users_service.get_user_by_email(db, settings.superadmin_email):
             return
         raw_password = secrets.token_urlsafe(12)
-        await admin_users_service.create_user(db, settings.superadmin_email, "Super Admin", raw_password)
+        await admin_users_service.create_user(db, settings.superadmin_email, "Super Admin", raw_password, role="superadmin")
         print("=" * 60)
         print("Superadmin dibuat:")
         print(f"  Email    : {settings.superadmin_email}")

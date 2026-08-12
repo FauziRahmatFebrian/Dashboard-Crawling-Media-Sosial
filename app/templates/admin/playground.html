@@ -21,6 +21,7 @@
     <select id="pgMode">
       <option value="scrape">Scrape Content</option>
       <option value="search">Search Google</option>
+      <option value="social">Scrape Social Media</option>
     </select>
   </div>
   <div class="form-group">
@@ -73,6 +74,35 @@
     </div>
   </div>
 
+  <div id="pgSocialFields" style="display:none;">
+    <div class="form-row" style="grid-template-columns: 1fr 1fr;">
+      <div class="form-group">
+        <label for="pgSocialPlatform">Platform</label>
+        <select id="pgSocialPlatform">
+          <option value="facebook" selected>Facebook</option>
+          <option value="instagram">Instagram</option>
+          <option value="linkedin">LinkedIn</option>
+          <option value="tiktok">TikTok</option>
+          <option value="x">X / Twitter</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="pgSocialTipe">Tipe Data</label>
+        <select id="pgSocialTipe">
+          <option value="profile" selected>Profile</option>
+          <option value="post" disabled>Post (Segera)</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="pgSocialUsername">Username / URL Target</label>
+      <div style="display:flex; gap:10px; align-items:flex-start;">
+        <input id="pgSocialUsername" type="text" placeholder="e.g. jeand.dev atau https://www.facebook.com/jeand.dev" style="flex:1;" />
+        <button class="btn btn-primary" id="btnPgSocialScrape" type="button">Scrape Profile</button>
+      </div>
+    </div>
+  </div>
+
   <p id="pgStatus" style="min-height:18px; font-size:13px; color:var(--muted); margin-top:4px;"></p>
 </div>
 
@@ -98,6 +128,11 @@
 <div class="card" id="pgSearchResultCard" style="max-width:720px; margin-top:20px; display:none;">
   <div class="detail-label" style="margin-bottom:10px;">Results</div>
   <div id="pgSearchResults"></div>
+</div>
+
+<div class="card" id="pgSocialResultCard" style="max-width:720px; margin-top:20px; display:none;">
+  <div class="detail-label" style="margin-bottom:6px;">Response JSON</div>
+  <pre id="pgSocialJson" style="white-space:pre-wrap; word-break:break-word; font-family:monospace; font-size:13.5px; line-height:1.6; max-height:420px; overflow-y:auto; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:14px; margin:0;"></pre>
 </div>
 {% endblock %}
 

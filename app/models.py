@@ -126,3 +126,43 @@ class SearchLog(Base):
     api_key = relationship("ApiKey")
     search_token = relationship("SerperToken")
     google_token = relationship("GoogleSearchToken")
+
+class SocialMediaCookie(Base):
+    __tablename__ = "social_media_cookies"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    tipe = Column(String(50), nullable=False)
+    file_path = Column(String(255), nullable=False)
+    status = Column(String(20), nullable=False, default="active")
+    last_response = Column(Text().with_variant(mysql.LONGTEXT(), "mysql"), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    
+    
+class Proxy(Base):
+    __tablename__ = "proxies"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    provider = Column(String(255), nullable=False)
+    proxy = Column(String(255), nullable=False)
+    status = Column(String(20), nullable=False, default="active")
+    last_response = Column(Text().with_variant(mysql.LONGTEXT(), "mysql"), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    
+class ScrapeSocialMediaLog(Base):
+    __tablename__ = "scrape_social_media_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    platform = Column(String(50), nullable=False)
+    tipe = Column(String(50), nullable=False)
+    username = Column(String(255), nullable=False)
+    status = Column(String(20), nullable=False)
+    duration_seconds = Column(Float, nullable=False)
+    extraction_method = Column(String(50), nullable=True)
+    error_message = Column(Text, nullable=True)
+    api_key_id = Column(Integer, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True)
+    source = Column(String(50), nullable=False, default="api/playground")
+    ip_address = Column(String(64), nullable=True)
+    result_json = Column(Text().with_variant(mysql.LONGTEXT(), "mysql"), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False, index=True)
+
+    api_key = relationship("ApiKey")

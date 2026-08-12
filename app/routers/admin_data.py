@@ -1,5 +1,7 @@
 import datetime
 import json
+import os
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import case, func, or_, select
@@ -7,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db import get_db
-from app.models import AdminUser, ApiKey, BlockedIp, GoogleSearchToken, ScrapeLog, SearchLog, SerperToken
+from app.models import AdminUser, ApiKey, BlockedIp, GoogleSearchToken, ScrapeLog, SearchLog, SerperToken, SocialMediaCookie , Proxy , ScrapeSocialMediaLog
 from app.services import admin_users as admin_users_service
 from app.services import api_keys as api_keys_service
 from app.services import blocked_ips as blocked_ips_service
@@ -16,10 +18,12 @@ from app.services import google_tokens as google_tokens_service
 from app.services import search_provider
 from app.services import serper_tokens as serper_tokens_service
 from app.services import settings as settings_service
+from app.services import social_cookies as cookie_service
 from app.services.country_params import COUNTRY_PARAMS, DEFAULT_COUNTRY
 from app.services.language_params import DEFAULT_LANGUAGE, LANGUAGE_PARAMS
 from app.services.datatable import datatable_response, parse_datatable_params
 from app.services.uploads import save_branding_upload
+from app.services import proxies as proxy_service
 from app.session_auth import require_session_user, require_superadmin
 
 router = APIRouter(prefix="/admin/data", tags=["admin-data"], dependencies=[Depends(require_session_user)])
@@ -765,4 +769,273 @@ async def block_ip_from_search_log(log_id: int, db: AsyncSession = Depends(get_d
     if not record or not record.ip_address:
         raise HTTPException(status_code=404, detail="No IP found on this log")
     await blocked_ips_service.block_ip(db, record.ip_address, reason=f"Blocked from search log #{log_id}")
+    return {"ok": True, "ip_address": record.ip_address}
+
+
+ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+COOKIES_DIR = ROOT_DIR / "cookies"
+
+COOKIE_SORT_COLUMNS = ["id", "tipe", "file_path", "status", "created_at"]
+
+@router.get("/social-cookies")
+async def social_cookies_datatable(request: Request, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    params = parse_datatable_params(request)
+    where = []
+
+    if params["search_value"]:
+        like = f"%{params['search_value']}%"
+        where.append(or_(SocialMediaCookie.tipe.ilike(like), SocialMediaCookie.status.ilike(like)))
+
+    records_total = (await db.execute(select(func.count()).select_from(SocialMediaCookie))).scalar_one()
+    
+    # Handle empty table properly
+    if records_total == 0:
+        return datatable_response(params["draw"], 0, 0, [])
+
+    records_filtered = (
+        await db.execute(select(func.count()).select_from(SocialMediaCookie).where(*where))
+    ).scalar_one()
+
+    stmt = select(SocialMediaCookie).where(*where)
+    if params["order_col_index"] is not None and params["order_col_index"] < len(COOKIE_SORT_COLUMNS):
+        col = getattr(SocialMediaCookie, COOKIE_SORT_COLUMNS[params["order_col_index"]])
+        stmt = stmt.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+    else:
+        stmt = stmt.order_by(SocialMediaCookie.id.desc())
+
+    stmt = stmt.offset(params["start"]).limit(params["length"])
+    rows = (await db.execute(stmt)).scalars().all()
+
+    data = [
+        {
+            "id": r.id,
+            "tipe": r.tipe,
+            "file_path": r.file_path,
+            "status": r.status,
+            "created_at": _iso(r.created_at),
+            "last_response": r.last_response,
+        }
+        for r in rows
+    ]
+    return datatable_response(params["draw"], records_total, records_filtered, data)
+
+
+@router.post("/social-cookies")
+async def create_social_cookie(
+    tipe: str = Form(...),
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    _su: AdminUser = Depends(require_superadmin)
+):
+    if not file.filename.endswith(".txt"):
+        raise HTTPException(status_code=400, detail="File harus berekstensi .txt")
+    
+    COOKIES_DIR.mkdir(parents=True, exist_ok=True)
+    
+    safe_filename = f"{tipe.lower().replace(' ', '_')}_{int(datetime.datetime.now().timestamp())}.txt"
+    file_path = COOKIES_DIR / safe_filename
+    relative_path = f"cookies/{safe_filename}"
+    
+    content = await file.read()
+    file_path.write_bytes(content)
+
+    await cookie_service.create_cookie(db, tipe=tipe, file_path=relative_path)
+    return {"status": "success", "message": "Cookie berhasil ditambahkan"}
+
+
+@router.delete("/social-cookies/{cookie_id}")
+async def delete_social_cookie(cookie_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    cookie = await cookie_service.get_cookie(db, cookie_id)
+    if cookie:
+        file_path = ROOT_DIR / cookie.file_path
+        if file_path.exists():
+            os.remove(file_path)
+            
+    success = await cookie_service.delete_cookie(db, cookie_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Cookie tidak ditemukan")
+    return {"ok": True}
+
+
+# =====================================================================
+# PROXIES ENDPOINTS
+# =====================================================================
+
+PROXY_SORT_COLUMNS = ["id", "provider", "proxy", "status", "created_at"]
+
+@router.get("/proxies")
+async def proxies_datatable(request: Request, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    params = parse_datatable_params(request)
+    where = []
+
+    if params["search_value"]:
+        like = f"%{params['search_value']}%"
+        where.append(or_(Proxy.provider.ilike(like), Proxy.proxy.ilike(like), Proxy.status.ilike(like)))
+
+    records_total = (await db.execute(select(func.count()).select_from(Proxy))).scalar_one()
+    
+    if records_total == 0:
+        return datatable_response(params["draw"], 0, 0, [])
+
+    records_filtered = (
+        await db.execute(select(func.count()).select_from(Proxy).where(*where))
+    ).scalar_one()
+
+    stmt = select(Proxy).where(*where)
+    if params["order_col_index"] is not None and params["order_col_index"] < len(PROXY_SORT_COLUMNS):
+        col = getattr(Proxy, PROXY_SORT_COLUMNS[params["order_col_index"]])
+        stmt = stmt.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+    else:
+        stmt = stmt.order_by(Proxy.id.desc())
+
+    stmt = stmt.offset(params["start"]).limit(params["length"])
+    rows = (await db.execute(stmt)).scalars().all()
+
+    data = [
+        {
+            "id": r.id,
+            "provider": r.provider,
+            "proxy": r.proxy,
+            "status": r.status,
+            "created_at": _iso(r.created_at),
+            "last_response": r.last_response,
+        }
+        for r in rows
+    ]
+    return datatable_response(params["draw"], records_total, records_filtered, data)
+
+
+@router.post("/proxies")
+async def create_new_proxy(
+    provider: str = Form(...),
+    proxy: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+    _su: AdminUser = Depends(require_superadmin)
+):
+    provider = provider.strip()
+    proxy = proxy.strip()
+    if not provider or not proxy:
+        raise HTTPException(status_code=400, detail="Provider dan Proxy harus diisi")
+    
+    await proxy_service.create_proxy(db, provider=provider, proxy=proxy)
+    return {"status": "success", "message": "Proxy berhasil ditambahkan"}
+
+
+@router.delete("/proxies/{proxy_id}")
+async def delete_existing_proxy(proxy_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    success = await proxy_service.delete_proxy(db, proxy_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Proxy tidak ditemukan")
+    return {"ok": True}
+
+# =====================================================================
+# SOCIAL MEDIA LOGS ENDPOINTS
+# =====================================================================
+
+SOCIAL_LOG_SORT_COLUMNS = {0: "id", 1: "platform", 2: "tipe", 3: "username", 4: "status", 5: "duration_seconds", 6: "source", 7: "ip_address", 8: "created_at"}
+
+@router.get("/social-logs")
+async def social_logs_datatable(request: Request, db: AsyncSession = Depends(get_db)):
+    params = parse_datatable_params(request)
+    qp = request.query_params
+    where = []
+
+    if params["search_value"]:
+        like = f"%{params['search_value']}%"
+        where.append(or_(ScrapeSocialMediaLog.username.ilike(like), ScrapeSocialMediaLog.status.ilike(like)))
+
+    date_from = (qp.get("date_from") or "").strip()
+    date_to = (qp.get("date_to") or "").strip()
+    if date_from:
+        where.append(ScrapeSocialMediaLog.created_at >= datetime.datetime.combine(datetime.date.fromisoformat(date_from), datetime.time.min))
+    if date_to:
+        where.append(ScrapeSocialMediaLog.created_at <= datetime.datetime.combine(datetime.date.fromisoformat(date_to), datetime.time.max))
+
+    api_key_id = (qp.get("api_key_id") or "").strip()
+    if api_key_id.isdigit():
+        where.append(ScrapeSocialMediaLog.api_key_id == int(api_key_id))
+        
+    platform_filter = (qp.get("platform") or "").strip()
+    if platform_filter:
+        where.append(ScrapeSocialMediaLog.platform == platform_filter)
+
+    records_total = (await db.execute(select(func.count()).select_from(ScrapeSocialMediaLog))).scalar_one()
+    
+    if records_total == 0:
+        return datatable_response(params["draw"], 0, 0, [])
+        
+    records_filtered = (
+        await db.execute(select(func.count()).select_from(ScrapeSocialMediaLog).where(*where))
+    ).scalar_one()
+
+    stmt = select(ScrapeSocialMediaLog).options(selectinload(ScrapeSocialMediaLog.api_key)).where(*where)
+    
+    col_name = SOCIAL_LOG_SORT_COLUMNS.get(params["order_col_index"])
+    if col_name:
+        col = getattr(ScrapeSocialMediaLog, col_name)
+        stmt = stmt.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+    else:
+        stmt = stmt.order_by(ScrapeSocialMediaLog.id.desc())
+
+    stmt = stmt.offset(params["start"]).limit(params["length"])
+    rows = (await db.execute(stmt)).scalars().all()
+
+    data = [
+        {
+            "id": r.id,
+            "platform": r.platform.capitalize(),
+            "tipe": r.tipe.capitalize(),
+            "username": r.username,
+            "status": r.status,
+            "duration_seconds": r.duration_seconds,
+            "extraction_method": r.extraction_method or "-",
+            "api_key_label": (r.api_key.label or r.api_key.prefix) if r.api_key else "-",
+            "source": r.source,
+            "ip_address": r.ip_address or "-",
+            "created_at": _iso(r.created_at),
+        }
+        for r in rows
+    ]
+    return datatable_response(params["draw"], records_total, records_filtered, data)
+
+@router.get("/social-logs/{log_id}")
+async def social_log_detail(log_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(ScrapeSocialMediaLog).options(selectinload(ScrapeSocialMediaLog.api_key)).where(ScrapeSocialMediaLog.id == log_id)
+    )
+    record = result.scalar_one_or_none()
+    if not record:
+        raise HTTPException(status_code=404, detail="Log not found")
+        
+    parsed_json = None
+    if record.result_json:
+        try:
+            parsed_json = json.loads(record.result_json)
+        except:
+            parsed_json = {"error": "Invalid JSON format in DB"}
+
+    return {
+        "id": record.id,
+        "platform": record.platform.capitalize(),
+        "tipe": record.tipe.capitalize(),
+        "username": record.username,
+        "status": record.status,
+        "duration_seconds": record.duration_seconds,
+        "extraction_method": record.extraction_method,
+        "error_message": record.error_message,
+        "api_key_label": (record.api_key.label or record.api_key.prefix) if record.api_key else None,
+        "source": record.source,
+        "ip_address": record.ip_address,
+        "ip_blocked": await blocked_ips_service.is_blocked(db, record.ip_address) if record.ip_address else False,
+        "result_json": parsed_json,
+        "created_at": _iso(record.created_at),
+    }
+
+@router.post("/social-logs/{log_id}/block-ip")
+async def block_ip_from_social_log(log_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(ScrapeSocialMediaLog).where(ScrapeSocialMediaLog.id == log_id))
+    record = result.scalar_one_or_none()
+    if not record or not record.ip_address:
+        raise HTTPException(status_code=404, detail="No IP found on this log")
+    await blocked_ips_service.block_ip(db, record.ip_address, reason=f"Blocked from social log #{log_id}")
     return {"ok": True, "ip_address": record.ip_address}

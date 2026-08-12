@@ -1,0 +1,85 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Proxies — {{ site.site_name }}{% endblock %}
+{% block page_title %}Proxies{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Proxy Management</h1>
+    <p>Kelola daftar IP Proxy yang digunakan untuk request scraping.</p>
+  </div>
+</div>
+
+<div class="search-bar-row">
+  <div class="search-bar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <input id="proxiesSearch" type="text" placeholder="Cari provider, proxy, atau status..." />
+  </div>
+  <button class="btn btn-primary" id="btnNewProxy" type="button">+ Add Proxy</button>
+</div>
+
+<div class="card">
+  <div class="table-scroll">
+    <table id="proxiesTable" class="dt" style="width:100%">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Provider</th>
+          <th>Proxy (IP:Port)</th>
+          <th>Status</th>
+          <th>Created At</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal Add Proxy -->
+<div class="modal-backdrop" id="modalNewProxy">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Add New Proxy</h3>
+      <button class="modal-close" data-close-modal="modalNewProxy" type="button">&times;</button>
+    </div>
+    <form id="formNewProxy">
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="proxyProvider">Provider</label>
+          <input id="proxyProvider" name="provider" type="text" required placeholder="e.g. WebShare, SmartProxy" />
+        </div>
+        <div class="form-group">
+          <label for="proxyString">Proxy (Format: user:pass@ip:port atau ip:port)</label>
+          <input id="proxyString" name="proxy" type="text" required placeholder="192.168.1.1:8080" autocomplete="off" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" type="button" data-close-modal="modalNewProxy">Cancel</button>
+        <button class="btn btn-primary" id="btnSaveProxy" type="submit">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Last Response -->
+<div class="modal-backdrop" id="modalProxyResponse">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h3>Last Response / Error</h3>
+      <button class="modal-close" data-close-modal="modalProxyResponse" type="button">&times;</button>
+    </div>
+    <div class="modal-body">
+      <pre id="proxyResponseBody" style="white-space:pre-wrap; word-break:break-word; font-family:inherit; font-size:13px; line-height:1.6; max-height:420px; overflow-y:auto; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; margin:0;"></pre>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" type="button" data-close-modal="modalProxyResponse">Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ static_asset('admin/proxies.js') }}"></script>
+{% endblock %}

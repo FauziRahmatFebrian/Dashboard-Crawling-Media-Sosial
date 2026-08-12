@@ -1,0 +1,85 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Social Media Cookies — {{ site.site_name }}{% endblock %}
+{% block page_title %}Social Media Cookies{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Social Media Cookies</h1>
+    <p>Manage uploaded .txt cookie files for social media scrapers.</p>
+  </div>
+</div>
+
+<div class="search-bar-row">
+  <div class="search-bar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <input id="cookiesSearch" type="text" placeholder="Search tipe or status..." />
+  </div>
+  <button class="btn btn-primary" id="btnNewCookie" type="button">+ Add Cookie</button>
+</div>
+
+<div class="card">
+  <div class="table-scroll">
+    <table id="cookiesTable" class="dt" style="width:100%">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Tipe Sosmed</th>
+          <th>File Path</th>
+          <th>Status</th>
+          <th>Created At</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal Add Cookie -->
+<div class="modal-backdrop" id="modalNewCookie">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Add Social Media Cookie</h3>
+      <button class="modal-close" data-close-modal="modalNewCookie" type="button">&times;</button>
+    </div>
+    <form id="formNewCookie" enctype="multipart/form-data">
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="cookieTipe">Platform (Tipe)</label>
+          <input id="cookieTipe" name="tipe" type="text" required placeholder="e.g. Facebook, Instagram" />
+        </div>
+        <div class="form-group">
+          <label for="cookieFile">Cookie File (.txt)</label>
+          <input id="cookieFile" name="file" type="file" accept=".txt" required />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" type="button" data-close-modal="modalNewCookie">Cancel</button>
+        <button class="btn btn-primary" id="btnSaveCookie" type="submit">Upload</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Last Response -->
+<div class="modal-backdrop" id="modalCookieResponse">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h3>Last Response</h3>
+      <button class="modal-close" data-close-modal="modalCookieResponse" type="button">&times;</button>
+    </div>
+    <div class="modal-body">
+      <pre id="cookieResponseBody" style="white-space:pre-wrap; word-break:break-word; font-family:inherit; font-size:13px; line-height:1.6; max-height:420px; overflow-y:auto; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; margin:0;"></pre>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" type="button" data-close-modal="modalCookieResponse">Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ static_asset('admin/social_cookies.js') }}"></script>
+{% endblock %}

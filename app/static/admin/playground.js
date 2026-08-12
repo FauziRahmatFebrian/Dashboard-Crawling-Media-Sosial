@@ -36,8 +36,11 @@ $(function () {
     const mode = $("#pgMode").val();
     $("#pgScrapeFields").toggle(mode === "scrape");
     $("#pgSearchFields").toggle(mode === "search");
+    $("#pgSocialFields").toggle(mode === "social"); 
+
     $("#pgResultCard").hide();
     $("#pgSearchResultCard").hide();
+    $("#pgSocialResultCard").hide(); 
     $("#pgStatus").text("");
     if (mode === "search") initSearchSelect2();
   });
@@ -157,6 +160,71 @@ $(function () {
       $("#pgStatus").text("A network error occurred").css("color", "var(--danger)");
     } finally {
       $("#btnPgExtract").prop("disabled", false).text("Extract");
+    }
+  });
+
+  $("#pgSocialPlatform").on("change", () => {
+    const platform = $("#pgSocialPlatform").val();
+    let placeholderTxt = "Masukkan username atau URL...";
+    
+    if (platform === "facebook") placeholderTxt = "e.g. jeand.dev atau https://facebook.com/jeand.dev";
+    else if (platform === "instagram") placeholderTxt = "e.g. jennierubyjane atau https://instagram.com/jennierubyjane";
+    else if (platform === "linkedin") placeholderTxt = "e.g. william-gates atau https://linkedin.com/in/william-gates";
+    else if (platform === "tiktok") placeholderTxt = "e.g. @khaby.lame atau https://tiktok.com/@khaby.lame";
+    else if (platform === "x") placeholderTxt = "e.g. elonmusk atau https://x.com/elonmusk";
+    
+    $("#pgSocialUsername").attr("placeholder", placeholderTxt);
+  });
+
+  $("#btnPgSocialScrape").on("click", async () => {
+    const apiKey = $("#pgApiKey").val().trim();
+    const platform = $("#pgSocialPlatform").val();
+    const tipe = $("#pgSocialTipe").val();
+    const username = $("#pgSocialUsername").val().trim();
+
+    if (!apiKey) {
+      showToast("Enter an API key first", true);
+      return;
+    }
+    if (!username) {
+      showToast("Enter a username or URL first", true);
+      return;
+    }
+
+    $("#btnPgSocialScrape").prop("disabled", true).text("Processing...");
+    $("#pgStatus").text(`Scraping ${platform} profile...`).css("color", "var(--muted)");
+    $("#pgSocialResultCard").hide();
+
+    try {
+      const res = await fetch("/scrape-social-media", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-Key": apiKey,
+        },
+        body: JSON.stringify({ platform, tipe, username }), 
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        let msg = data.detail || "Failed to fetch social media profile";
+        if (res.status === 401) msg = "Invalid or revoked API key";
+        if (res.status === 403) msg = data.detail || "Access denied (IP blocked)";
+        if (res.status === 429) msg = data.detail || "Rate limit reached, try again later";
+        $("#pgStatus").text(msg).css("color", "var(--danger)");
+        return;
+      }
+
+      $("#pgStatus").text("Success.").css("color", "var(--success)");
+      
+      // Print the JSON directly to the pre tag beautifully
+      $("#pgSocialJson").text(JSON.stringify(data.data, null, 2));
+
+      $("#pgSocialResultCard").show();
+    } catch (e) {
+      $("#pgStatus").text("A network error occurred").css("color", "var(--danger)");
+    } finally {
+      $("#btnPgSocialScrape").prop("disabled", false).text("Scrape Profile");
     }
   });
 });

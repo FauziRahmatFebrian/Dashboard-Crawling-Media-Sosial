@@ -1,0 +1,223 @@
+import os
+import re
+import time
+import random
+from datetime import datetime, timezone
+from playwright.sync_api import sync_playwright
+
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+
+ABOUT_TAB_URLS = {
+    "intro": "directory_intro",
+    "kategori": "directory_category",
+    "detail_pribadi": "directory_personal_details",
+    "tautan": "directory_links",
+    "komunitas": "directory_communities",
+    "promo": "directory_offers",
+    "pekerjaan": "directory_work",
+    "pendidikan": "directory_education",
+    "hobi": "directory_activites",
+    "minat": "directory_interests",
+    "perjalanan": "directory_travel",
+    "info_kontak": "directory_contact_info",
+    "privasi_dan_info_hukum": "directory_privacy_and_legal_info",
+    "nama": "directory_names",
+}
+
+NOISE_PATTERNS = [re.compile(r"^Dibagikan kepada"), re.compile(r"^Edit ")]
+
+def parse_netscape_cookies(file_path):
+    cookies = []
+    if not os.path.exists(file_path):
+        return cookies
+    with open(file_path, "r", encoding="utf-8") as f:
+        for line in f:
+            if not line.strip() or line.startswith("#"):
+                continue
+            parts = line.strip().split("\t")
+            if len(parts) < 7:
+                continue
+            cookie = {
+                "domain": parts[0],
+                "path": parts[2],
+                "secure": parts[3].upper() == "TRUE",
+                "name": parts[5],
+                "value": parts[6],
+            }
+            expires = int(parts[4])
+            if expires > 0:
+                cookie["expires"] = expires
+            cookies.append(cookie)
+    return cookies
+
+def is_noise(text):
+    return any(p.search(text) for p in NOISE_PATTERNS)
+
+def extract_profile_name(page):
+    try:
+        dom_result = page.evaluate('''() => {
+            const followersA = document.querySelector('a[href*="/followers/"]');
+            if (!followersA) return null;
+            let container = followersA.closest('div');
+            for (let i = 0; i < 6 && container; i++) {
+                container = container.parentElement;
+            }
+            if (!container) return null;
+            const skip = new Set(['Bagikan pendapat...', 'Dasbor', 'Edit', 'Edit profil', 'Lihat rekomendasi']);
+            const lines = container.innerText.split('\\n').map(s => s.trim()).filter(Boolean);
+            for (const line of lines) {
+                if (line.includes('pengikut') || line.includes('mengikuti')) continue;
+                if (skip.has(line)) continue;
+                if (line.length < 2 || line.length > 60) continue;
+                return line;
+            }
+            return null;
+        }''')
+        if dom_result: return dom_result
+    except Exception: pass
+
+    try:
+        og_title = page.evaluate("() => document.querySelector('meta[property=\"og:title\"]')?.content || null")
+        if og_title and og_title.strip().lower() != "facebook":
+            return og_title.replace(" | Facebook", "").strip()
+    except Exception: pass
+    return None
+
+def extract_follow_counts(page):
+    try:
+        return page.evaluate('''() => {
+            function parseCount(selector) {
+                const a = document.querySelector(selector);
+                if (!a) return null;
+                const strong = a.querySelector('strong');
+                return strong ? strong.innerText.trim() : null;
+            }
+            return {
+                followers: parseCount('a[href*="/followers/"]'),
+                following: parseCount('a[href*="/following/"]')
+            };
+        }''')
+    except Exception:
+        return {"followers": None, "following": None}
+
+def extract_profile_photo_url(page):
+    try:
+        url = page.evaluate('''() => {
+            const labeledSvg = document.querySelector('svg[aria-label*="foto profil" i], svg[aria-label*="profile picture" i]');
+            if (labeledSvg) {
+                const img = labeledSvg.querySelector('image');
+                if (img) return img.getAttribute('xlink:href') || img.getAttribute('href');
+            }
+            const ogImage = document.querySelector('meta[property="og:image"]');
+            return ogImage ? ogImage.content : null;
+        }''')
+        if url: return url
+    except Exception: pass
+    return None
+
+def extract_sections(page):
+    raw = page.evaluate('''() => {
+        const sections = document.querySelectorAll('section[aria-labelledby]');
+        const result = [];
+        sections.forEach(sec => {
+            const h2span = sec.querySelector('h2 span');
+            const h2 = sec.querySelector('h2');
+            const title = h2span ? h2span.innerText : (h2 ? h2.innerText : null);
+            if (!title) return;
+            let seen = new Set();
+            let values = [];
+            sec.querySelectorAll('span[dir="auto"]').forEach(span => {
+                const t = (span.innerText || '').trim();
+                if (!t || t === title.trim() || seen.has(t)) return;
+                seen.add(t);
+                values.push(t);
+            });
+            result.push({ title: title.trim(), values });
+        });
+        return result;
+    }''')
+    return [
+        {"title": s["title"], "values": [v for v in s["values"] if not is_noise(v)]}
+        for s in raw
+    ]
+
+def scrape_facebook_profile_sync(target_url: str, cookie_file: str, proxies: list, headless: bool = True):
+    cookies = parse_netscape_cookies(cookie_file)
+    if not cookies:
+        return None, "Failed to load cookies or cookie file not found."
+
+    base_profile_url = target_url.rstrip("/")
+
+    def run_attempt(use_proxy):
+        proxy = random.choice(proxies) if (use_proxy and proxies) else None
+        
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=headless)
+                context_kwargs = {"user_agent": USER_AGENT, "viewport": {"width": 1280, "height": 900}}
+                if proxy:
+                    context_kwargs["proxy"] = proxy
+                
+                context = browser.new_context(**context_kwargs)
+
+                try:
+                    context.add_cookies(cookies)
+                except Exception as e:
+                    browser.close()
+                    return None, f"Cookie error: {e}"
+
+                page = context.new_page()
+                try:
+                    page.goto(target_url, wait_until="domcontentloaded")
+                    time.sleep(3)
+
+                    if "login" in page.url:
+                        browser.close()
+                        return None, "blocked_or_invalid_cookie"
+
+                    # Extract Data
+                    profile_data = {
+                        "url": base_profile_url,
+                        "name": extract_profile_name(page),
+                        "profile_photo_url": extract_profile_photo_url(page),
+                        **extract_follow_counts(page),
+                        "about_sections": {},
+                    }
+
+                    # Extract About Tabs
+                    for tab_label, url_suffix in ABOUT_TAB_URLS.items():
+                        tab_url = f"{base_profile_url}/{url_suffix}"
+                        try:
+                            page.goto(tab_url, wait_until="domcontentloaded")
+                            try:
+                                page.wait_for_selector("section[aria-labelledby]", timeout=6000)
+                            except Exception:
+                                pass
+                            time.sleep(random.uniform(1.0, 1.5))
+                            profile_data["about_sections"][tab_label] = extract_sections(page)
+                        except Exception:
+                            profile_data["about_sections"][tab_label] = []
+
+                    browser.close()
+                    return profile_data, None
+                except Exception as e:
+                    browser.close()
+                    return None, f"Extraction exception: {str(e)}"
+                    
+        except Exception as crash_err:
+            import traceback
+            print("\n" + "="*60)
+            print("PLAYWRIGHT CRASH")
+            traceback.print_exc()
+            print("="*60 + "\n")
+            return None, f"Playwright Crash (Has 'playwright install' been run?): {str(crash_err)}"
+
+    profile_data, error = run_attempt(use_proxy=False)
+    if profile_data is None and error == "blocked_or_invalid_cookie" and proxies:
+        profile_data, error = run_attempt(use_proxy=True)
+
+    if profile_data is None:
+        return None, error
+
+    return profile_data, None

@@ -16,7 +16,7 @@ from app.browser_manager import close_browser
 from app.config import settings
 from app.db import Base, engine, get_db
 from app.db_migrate import migrate_existing_columns
-from app.routers import admin_data, admin_panel, keys, scrape, search
+from app.routers import admin_data, admin_panel, keys, scrape, search,scrape_social
 from app.session_auth import get_session_user, require_session_user
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -24,6 +24,7 @@ BASE_DIR = Path(__file__).resolve().parent
 DOCS_ALLOWED_OPERATIONS = {
     ("/scrape", "POST"),
     ("/search-google", "POST"),
+    ("/scrape-social-media", "POST"),
     ("/api/admin/keys/{key_id}/revoke", "POST"),
 }
 
@@ -68,7 +69,7 @@ app.include_router(search.router)
 app.include_router(keys.router)
 app.include_router(admin_panel.router)
 app.include_router(admin_data.router)
-
+app.include_router(scrape_social.router)
 
 @app.get("/")
 async def root():
