@@ -176,11 +176,20 @@ $(function () {
     $("#pgSocialUsername").attr("placeholder", placeholderTxt);
   });
 
+  $("#pgSocialTipe").on("change", () => {
+    if ($("#pgSocialTipe").val() === "friend") {
+      $("#pgSocialLimitGroup").show();
+    } else {
+      $("#pgSocialLimitGroup").hide();
+    }
+  });
+
   $("#btnPgSocialScrape").on("click", async () => {
     const apiKey = $("#pgApiKey").val().trim();
     const platform = $("#pgSocialPlatform").val();
     const tipe = $("#pgSocialTipe").val();
     const username = $("#pgSocialUsername").val().trim();
+    const limit_count = parseInt($("#pgSocialLimit").val(), 10) || 50;
 
     if (!apiKey) {
       showToast("Enter an API key first", true);
@@ -192,7 +201,7 @@ $(function () {
     }
 
     $("#btnPgSocialScrape").prop("disabled", true).text("Processing...");
-    $("#pgStatus").text(`Scraping ${platform} profile...`).css("color", "var(--muted)");
+    $("#pgStatus").text(`Scraping ${platform} ${tipe}...`).css("color", "var(--muted)");
     $("#pgSocialResultCard").hide();
 
     try {
@@ -202,7 +211,7 @@ $(function () {
           "Content-Type": "application/json",
           "X-API-Key": apiKey,
         },
-        body: JSON.stringify({ platform, tipe, username }), 
+        body: JSON.stringify({ platform, tipe, username, limit_count }), 
       });
       const data = await res.json().catch(() => ({}));
 
@@ -217,14 +226,13 @@ $(function () {
 
       $("#pgStatus").text("Success.").css("color", "var(--success)");
       
-      // Print the JSON directly to the pre tag beautifully
       $("#pgSocialJson").text(JSON.stringify(data.data, null, 2));
 
       $("#pgSocialResultCard").show();
     } catch (e) {
       $("#pgStatus").text("A network error occurred").css("color", "var(--danger)");
     } finally {
-      $("#btnPgSocialScrape").prop("disabled", false).text("Scrape Profile");
+      $("#btnPgSocialScrape").prop("disabled", false).text("Scrape Data");
     }
   });
 });

@@ -155,6 +155,7 @@ class ScrapeSocialMediaLog(Base):
     platform = Column(String(50), nullable=False)
     tipe = Column(String(50), nullable=False)
     username = Column(String(255), nullable=False)
+    limit_count = Column(Integer, nullable=True)
     status = Column(String(20), nullable=False)
     duration_seconds = Column(Float, nullable=False)
     extraction_method = Column(String(50), nullable=True)

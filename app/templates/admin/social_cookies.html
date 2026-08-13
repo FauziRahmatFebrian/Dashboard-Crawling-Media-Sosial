@@ -46,9 +46,15 @@
     </div>
     <form id="formNewCookie" enctype="multipart/form-data">
       <div class="modal-body">
-        <div class="form-group">
-          <label for="cookieTipe">Platform (Tipe)</label>
-          <input id="cookieTipe" name="tipe" type="text" required placeholder="e.g. Facebook, Instagram" />
+          <div class="form-group">
+            <label for="pgSocialPlatform">Platform (Tipe)</label>
+            <select id="cookieTipe" name="tipe" required>
+              <option value="Facebook" selected>Facebook</option>
+              <option value="Instagram">Instagram</option>
+              <option value="LinkedIn">LinkedIn</option>
+              <option value="TikTok">TikTok</option>
+              <option value="X">X / Twitter</option>
+            </select>
         </div>
         <div class="form-group">
           <label for="cookieFile">Cookie File (.txt)</label>

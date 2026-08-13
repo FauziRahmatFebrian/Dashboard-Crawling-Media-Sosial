@@ -1019,6 +1019,7 @@ async def social_log_detail(log_id: int, db: AsyncSession = Depends(get_db)):
         "platform": record.platform.capitalize(),
         "tipe": record.tipe.capitalize(),
         "username": record.username,
+        "limitCount": record.limit_count,
         "status": record.status,
         "duration_seconds": record.duration_seconds,
         "extraction_method": record.extraction_method,

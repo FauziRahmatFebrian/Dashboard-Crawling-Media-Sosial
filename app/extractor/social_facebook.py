@@ -12,14 +12,8 @@ ABOUT_TAB_URLS = {
     "intro": "directory_intro",
     "kategori": "directory_category",
     "detail_pribadi": "directory_personal_details",
-    # "tautan": "directory_links",
-    # "komunitas": "directory_communities",
-    # "promo": "directory_offers",
     "pekerjaan": "directory_work",
     "pendidikan": "directory_education",
-    # "hobi": "directory_activites",
-    # "minat": "directory_interests",
-    # "perjalanan": "directory_travel",
     "info_kontak": "directory_contact_info",
     "privasi_dan_info_hukum": "directory_privacy_and_legal_info",
     "nama": "directory_names",
@@ -142,7 +136,7 @@ def extract_sections(page):
         for s in raw
     ]
 
-def scrape_facebook_profile_sync(target_url: str, cookie_file: str, proxies: list, headless: bool = True):
+def scrape_facebook_profile_sync(target_url: str, cookie_file: str, proxies: list, tipe: str = "profile", limit_count: int = 50, headless: bool = True):
     cookies = parse_netscape_cookies(cookie_file)
     if not cookies:
         return None, "Failed to load cookies or cookie file not found."
@@ -168,39 +162,117 @@ def scrape_facebook_profile_sync(target_url: str, cookie_file: str, proxies: lis
                     return None, f"Cookie error: {e}"
 
                 page = context.new_page()
+
+                def route_intercept(route):
+                    if route.request.resource_type in ["image", "media", "font", "stylesheet"]:
+                        route.abort()
+                    else:
+                        route.continue_()
+                page.route("**/*", route_intercept)
+
                 try:
-                    page.goto(target_url, wait_until="domcontentloaded")
-                    time.sleep(3)
+                    # ===== PROFILE =====
+                    if tipe == "profile":
+                        page.goto(target_url, wait_until="domcontentloaded", timeout=20000)
+                        time.sleep(1.5)
 
-                    if "login" in page.url:
-                        browser.close()
-                        return None, "blocked_or_invalid_cookie"
+                        if "login" in page.url:
+                            browser.close()
+                            return None, "blocked_or_invalid_cookie"
 
-                    # Extract Data
-                    profile_data = {
-                        "url": base_profile_url,
-                        "name": extract_profile_name(page),
-                        "profile_photo_url": extract_profile_photo_url(page),
-                        **extract_follow_counts(page),
-                        "about_sections": {},
-                    }
+                        profile_data = {
+                            "url": base_profile_url,
+                            "name": extract_profile_name(page),
+                            "profile_photo_url": extract_profile_photo_url(page),
+                            **extract_follow_counts(page),
+                            "about_sections": {},
+                        }
 
-                    # Extract About Tabs
-                    for tab_label, url_suffix in ABOUT_TAB_URLS.items():
-                        tab_url = f"{base_profile_url}/{url_suffix}"
-                        try:
-                            page.goto(tab_url, wait_until="domcontentloaded")
+                        for tab_label, url_suffix in ABOUT_TAB_URLS.items():
+                            tab_url = f"{base_profile_url}/{url_suffix}"
                             try:
-                                page.wait_for_selector("section[aria-labelledby]", timeout=6000)
+                                page.goto(tab_url, wait_until="domcontentloaded", timeout=10000)
+                                try:
+                                    page.wait_for_selector("section[aria-labelledby]", timeout=1500)
+                                except Exception:
+                                    pass
+                                
+                                time.sleep(0.3) 
+                                profile_data["about_sections"][tab_label] = extract_sections(page)
                             except Exception:
-                                pass
-                            time.sleep(random.uniform(1.0, 1.5))
-                            profile_data["about_sections"][tab_label] = extract_sections(page)
-                        except Exception:
-                            profile_data["about_sections"][tab_label] = []
+                                profile_data["about_sections"][tab_label] = []
 
-                    browser.close()
-                    return profile_data, None
+                        browser.close()
+                        return profile_data, None
+
+                    # ===== FRIEND =====
+                    elif tipe == "friend":
+                        target_friends_url = f"{base_profile_url}/friends"
+                        page.goto(target_friends_url, wait_until="domcontentloaded", timeout=20000)
+                        time.sleep(2)
+
+                        if "login" in page.url:
+                            browser.close()
+                            return None, "blocked_or_invalid_cookie"
+
+                        profile_name = None
+                        try:
+                            page.wait_for_selector("h1", timeout=5000)
+                            profile_name = page.locator("h1").first.inner_text()
+                        except Exception:
+                            pass
+                        
+                        friends_data = []
+                        seen_urls = set()
+                        
+                        max_scrolls = min((limit_count // 10) + 3, 100) 
+
+                        for _ in range(max_scrolls):
+                            current_friends = page.evaluate('''() => {
+                                let extracted = [];
+                                let links = document.querySelectorAll('a[role="link"], a[href*="facebook.com/"], a[href*="profile.php?id="]');
+                                
+                                links.forEach(link => {
+                                    let name = link.innerText.trim();
+                                    let url = link.href;
+                                    
+                                    if (name.length > 2 && name.length < 50 && !name.includes('\\n')) {
+                                        let invalidUrls = ['/friends', '/about', '/photos', '/videos', '/groups', 'support', 'help'];
+                                        let isInvalid = invalidUrls.some(invalid => url.includes(invalid));
+                                        
+                                        if (!isInvalid) {
+                                            extracted.push({ name: name, url: url });
+                                        }
+                                    }
+                                });
+                                return extracted;
+                            }''')
+                            
+                            for f in current_friends:
+                                clean_url = f['url'].split('?')[0] # Hapus parameter tracker URL
+                                if clean_url not in seen_urls:
+                                    seen_urls.add(clean_url)
+                                    friends_data.append({"name": f['name'], "url": clean_url})
+                            
+                            if len(friends_data) >= limit_count:
+                                break
+                            
+                            page.keyboard.press("End")
+                            time.sleep(2.0)
+                        
+                        friends_data = friends_data[:limit_count]
+
+                        result_data = {
+                            "url": base_profile_url,
+                            "type": "friend",
+                            "limit_requested": limit_count,
+                            "total_scraped": len(friends_data),
+                            "friends": friends_data
+                        }
+
+                        browser.close()
+                        return result_data, None
+
                 except Exception as e:
                     browser.close()
                     return None, f"Extraction exception: {str(e)}"

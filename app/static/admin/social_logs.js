@@ -93,6 +93,7 @@ $(function () {
     $("#dIp").html(d.ip_address ? `${escapeHtml(d.ip_address)}${d.ip_blocked ? ' <span class="badge badge-danger">Blocked</span>' : ""}` : "-");
     $("#dSource").html(sourceBadge(d.source));
     $("#dUsername").text(d.username);
+    $("#dLimit").text(d.limitCount || "-");
     $("#dCreated").text(fmtDate(d.created_at));
 
     if (d.error_message) {

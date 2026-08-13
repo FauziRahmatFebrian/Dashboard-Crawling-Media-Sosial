@@ -90,9 +90,13 @@
         <label for="pgSocialTipe">Tipe Data</label>
         <select id="pgSocialTipe">
           <option value="profile" selected>Profile</option>
-          <option value="post" disabled>Post (Segera)</option>
+          <option value="friend">Friend</option>
         </select>
       </div>
+    </div>
+    <div class="form-group" id="pgSocialLimitGroup" style="display:none;">
+      <label for="pgSocialLimit">Limit Crawl Data</label>
+      <input id="pgSocialLimit" type="number" min="1" max="5000" value="50" placeholder="Contoh: 100" />
     </div>
     <div class="form-group">
       <label for="pgSocialUsername">Username / URL Target</label>

@@ -26,14 +26,16 @@ class ScrapeSocialRequest(BaseModel):
     platform: str = "facebook" 
     tipe: str = "profile"
     username: str  
+    limit_count: int | None = None  
 
 async def _log_social(db: AsyncSession, *, platform: str, tipe: str, username: str, status: str, duration: float, ip: str, 
-                      api_key_id: int | None, extraction_method: str | None = None, error_message: str | None = None,
+                      api_key_id: int | None, limit_count: int | None = None, extraction_method: str | None = None, error_message: str | None = None,
                       result_json: dict | None = None) -> None:
     log = ScrapeSocialMediaLog(
         platform=platform, 
         tipe=tipe,
         username=username,
+        limit_count=limit_count, 
         status=status,
         duration_seconds=duration,
         extraction_method=extraction_method,
@@ -55,8 +57,9 @@ async def scrape_social_media(
 ):
     ip = get_client_ip(request)
     username = payload.username.strip()
-    tipe = payload.tipe.strip()
+    tipe = payload.tipe.strip().lower()
     platform = payload.platform.strip().lower()
+    limit_count = payload.limit_count
 
     try:
         if await blocked_ips_service.is_blocked(db, ip):
@@ -68,16 +71,17 @@ async def scrape_social_media(
             await _log_social(db, platform=platform, tipe=tipe, username=username, status="rate_limited", duration=0, ip=ip, api_key_id=api_key.id, error_message="Rate limit exceeded")
             raise HTTPException(status_code=429, detail="Too many requests. Rate limit exceeded.")
 
-        if tipe != "profile":
-            raise HTTPException(status_code=400, detail="Currently, only 'profile' type is supported.")
+        if tipe not in ["profile", "friend"]:
+            raise HTTPException(status_code=400, detail="Currently, only 'profile' and 'friend' types are supported.")
             
         if platform != "facebook":
             raise HTTPException(status_code=400, detail=f"Scraping for platform '{platform}' is not supported yet. (Coming soon)")
 
-        # Prepare target URL
+        if tipe == "friend" and not limit_count:
+            limit_count = 50
+
         target_url = username if username.startswith("http") else f"https://www.facebook.com/{username}"
 
-        # Get Cookie File from DB
         cookie_record = (await db.execute(select(SocialMediaCookie).where(
             SocialMediaCookie.tipe.ilike(f"%{platform}%"), 
             SocialMediaCookie.status == "active"
@@ -104,7 +108,7 @@ async def scrape_social_media(
 
         loop = asyncio.get_running_loop()
         profile_data, error = await loop.run_in_executor(
-            None, scrape_facebook_profile_sync, target_url, cookie_file_path, proxies
+            None, scrape_facebook_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
         )
 
         duration = round(time.perf_counter() - started, 3)
@@ -114,16 +118,25 @@ async def scrape_social_media(
             cookie_record.last_response = "Redirected to login page. Cookie is likely expired or blocked."
             await db.commit()
 
+        timestamp_str = time.strftime('%Y-%m-%d %H:%M:%S')
+        if proxy_records:
+            for p_rec in proxy_records:
+                if error:
+                    p_rec.last_response = f"Failed/Error at {timestamp_str}: {error}"
+                else:
+                    p_rec.last_response = f"Successfully used at {timestamp_str}"
+            await db.commit()
+
         if error or not profile_data:
-            await _log_social(db, platform=platform, tipe=tipe, username=username, status="error", duration=duration, ip=ip, api_key_id=api_key.id, error_message=error, extraction_method="playwright")
-            raise HTTPException(status_code=422, detail=f"Failed to fetch profile: {error}")
+            await _log_social(db, platform=platform, tipe=tipe, username=username, limit_count=limit_count, status="error", duration=duration, ip=ip, api_key_id=api_key.id, error_message=error, extraction_method="playwright")
+            raise HTTPException(status_code=422, detail=f"Failed to fetch {tipe}: {error}")
 
         await _log_social(
-            db, platform=platform, tipe=tipe, username=username, status="success", duration=duration, ip=ip, 
+            db, platform=platform, tipe=tipe, username=username, limit_count=limit_count, status="success", duration=duration, ip=ip, 
             api_key_id=api_key.id, extraction_method="playwright", result_json=profile_data
         )
         
-        cookie_record.last_response = f"Successfully scraped at {time.strftime('%Y-%m-%d %H:%M:%S')}"
+        cookie_record.last_response = f"Successfully scraped at {timestamp_str}"
         await db.commit()
 
         return {"status": "success", "data": profile_data}
