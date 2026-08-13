@@ -16,8 +16,8 @@ env/
 .env.*
 !.env.example
 
-# Saved login sessions (Facebook/Instagram/etc — sensitive)
-cookies/*.json
+# Saved login sessions (Facebook/Instagram/X/etc — sensitive)
+cookies/*
 
 # User-uploaded branding assets (logo/favicon)
 app/static/uploads/*

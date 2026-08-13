@@ -17,6 +17,7 @@ from app.services import settings as settings_service
 from app.services.client_ip import get_client_ip
 from app.services.rate_limiter import check_rate_limit
 from app.extractor.social_facebook import scrape_facebook_profile_sync
+from app.extractor.social_x import scrape_x_profile_sync # <-- IMPORT EXTRACTOR X BARU
 
 router = APIRouter(tags=["scrape-social-media"])
 
@@ -71,16 +72,26 @@ async def scrape_social_media(
             await _log_social(db, platform=platform, tipe=tipe, username=username, status="rate_limited", duration=0, ip=ip, api_key_id=api_key.id, error_message="Rate limit exceeded")
             raise HTTPException(status_code=429, detail="Too many requests. Rate limit exceeded.")
 
+        if platform not in ["facebook", "x"]:
+            raise HTTPException(status_code=400, detail=f"Scraping for platform '{platform}' is not supported yet. (Coming soon)")
+
         if tipe not in ["profile", "friend"]:
             raise HTTPException(status_code=400, detail="Currently, only 'profile' and 'friend' types are supported.")
-            
-        if platform != "facebook":
-            raise HTTPException(status_code=400, detail=f"Scraping for platform '{platform}' is not supported yet. (Coming soon)")
+
+        if platform == "x" and tipe == "friend":
+            raise HTTPException(status_code=400, detail="For platform X, 'friend' extraction is not supported yet. Please use 'profile'.")
 
         if tipe == "friend" and not limit_count:
             limit_count = 50
 
-        target_url = username if username.startswith("http") else f"https://www.facebook.com/{username}"
+        if username.startswith("http"):
+            target_url = username
+        else:
+            username_clean = username.lstrip("@")
+            if platform == "facebook":
+                target_url = f"https://www.facebook.com/{username_clean}"
+            elif platform == "x":
+                target_url = f"https://x.com/{username_clean}"
 
         cookie_record = (await db.execute(select(SocialMediaCookie).where(
             SocialMediaCookie.tipe.ilike(f"%{platform}%"), 
@@ -105,11 +116,16 @@ async def scrape_social_media(
                 })
 
         started = time.perf_counter()
-
         loop = asyncio.get_running_loop()
-        profile_data, error = await loop.run_in_executor(
-            None, scrape_facebook_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
-        )
+        
+        if platform == "facebook":
+            profile_data, error = await loop.run_in_executor(
+                None, scrape_facebook_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
+            )
+        elif platform == "x":
+            profile_data, error = await loop.run_in_executor(
+                None, scrape_x_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
+            )
 
         duration = round(time.perf_counter() - started, 3)
 
@@ -129,7 +145,7 @@ async def scrape_social_media(
 
         if error or not profile_data:
             await _log_social(db, platform=platform, tipe=tipe, username=username, limit_count=limit_count, status="error", duration=duration, ip=ip, api_key_id=api_key.id, error_message=error, extraction_method="playwright")
-            raise HTTPException(status_code=422, detail=f"Failed to fetch {tipe}: {error}")
+            raise HTTPException(status_code=422, detail=f"Failed to fetch {platform} {tipe}: {error}")
 
         await _log_social(
             db, platform=platform, tipe=tipe, username=username, limit_count=limit_count, status="success", duration=duration, ip=ip, 
