@@ -5,6 +5,40 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+<style>
+  .playground-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    align-items: flex-start;
+  }
+  .playground-left {
+    flex: 1 1 350px;
+    max-width: 500px; 
+  }
+  .playground-right {
+    flex: 2 1 450px; 
+    min-width: 300px;
+  }
+  .playground-right .card {
+    margin-top: 0; 
+  }
+  .result-pre {
+    white-space: pre-wrap; 
+    word-break: break-word; 
+    font-family: monospace; 
+    font-size: 13.5px; 
+    line-height: 1.6; 
+    height: calc(100vh - 250px); 
+    min-height: 400px;
+    overflow-y: auto; 
+    background: var(--bg); 
+    border: 1px solid var(--border); 
+    border-radius: 8px; 
+    padding: 14px; 
+    margin: 0;
+  }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -15,128 +49,144 @@
   </div>
 </div>
 
-<div class="card" style="max-width:720px;">
-  <div class="form-group">
-    <label for="pgMode">Mode</label>
-    <select id="pgMode">
-      <option value="scrape">Scrape Content</option>
-      <option value="search">Search Google</option>
-      <option value="social">Scrape Social Media</option>
-    </select>
-  </div>
-  <div class="form-group">
-    <label for="pgApiKey">API Key</label>
-    <input id="pgApiKey" type="password" placeholder="sk_..." autocomplete="off" />
-  </div>
-
-  <div id="pgScrapeFields" class="form-group">
-    <label for="pgUrl">URL</label>
-    <div style="display:flex; gap:10px; align-items:flex-start;">
-      <input id="pgUrl" type="url" placeholder="https://example.com/article or https://www.instagram.com/p/..." style="flex:1;" />
-      <button class="btn btn-primary" id="btnPgExtract" type="button">Extract</button>
-    </div>
-  </div>
-
-  <div id="pgSearchFields" style="display:none;">
-    <div class="form-group">
-      <label for="pgProvider">Provider</label>
-      <select id="pgProvider">
-        <option value="serper">Serper</option>
-        <option value="google">Google Search API</option>
-      </select>
-    </div>
-    <div class="form-group">
-      <label for="pgQuery">Query<span class="label-tag">q</span></label>
-      <input id="pgQuery" type="text" />
-    </div>
-    <div class="form-row" style="grid-template-columns: 1fr 1fr;">
+<div class="playground-container">
+  
+  <!-- KOLOM KIRI (FORM) -->
+  <div class="playground-left">
+    <div class="card">
       <div class="form-group">
-        <label for="pgCountry">Country<span class="label-tag">gl</span></label>
-        <select id="pgCountry"></select>
-      </div>
-      <div class="form-group">
-        <label for="pgLanguage">Language<span class="label-tag">hl</span></label>
-        <select id="pgLanguage"></select>
-      </div>
-    </div>
-    <div class="form-row">
-      <div class="form-group">
-        <label for="pgNum">Num Results</label>
-        <input id="pgNum" type="number" min="1" max="100" value="10" />
-      </div>
-      <div class="form-group">
-        <label for="pgPage">Page</label>
-        <input id="pgPage" type="number" min="1" value="1" />
-      </div>
-      <div class="form-group form-group-btn">
-        <button class="btn btn-primary" id="btnPgSearch" type="button">Search</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="pgSocialFields" style="display:none;">
-    <div class="form-row" style="grid-template-columns: 1fr 1fr;">
-      <div class="form-group">
-        <label for="pgSocialPlatform">Platform</label>
-        <select id="pgSocialPlatform">
-          <option value="facebook" selected>Facebook</option>
-          <option value="instagram">Instagram</option>
-          <option value="linkedin">LinkedIn</option>
-          <option value="tiktok">TikTok</option>
-          <option value="x">X / Twitter</option>
+        <label for="pgMode">Mode</label>
+        <select id="pgMode">
+          <option value="scrape">Scrape Content</option>
+          <option value="search">Search Google</option>
+          <option value="social">Scrape Social Media</option>
         </select>
       </div>
       <div class="form-group">
-        <label for="pgSocialTipe">Tipe Data</label>
-        <select id="pgSocialTipe">
-          <option value="profile" selected>Profile</option>
-          <option value="friend">Friend</option>
-        </select>
+        <label for="pgApiKey">API Key</label>
+        <input id="pgApiKey" type="password" placeholder="sk_..." autocomplete="off" />
       </div>
-    </div>
-    <div class="form-group" id="pgSocialLimitGroup" style="display:none;">
-      <label for="pgSocialLimit">Limit Crawl Data</label>
-      <input id="pgSocialLimit" type="number" min="1" max="5000" value="50" placeholder="Contoh: 100" />
-    </div>
-    <div class="form-group">
-      <label for="pgSocialUsername">Username / URL Target</label>
-      <div style="display:flex; gap:10px; align-items:flex-start;">
-        <input id="pgSocialUsername" type="text" placeholder="e.g. jeand.dev atau https://www.facebook.com/jeand.dev" style="flex:1;" />
-        <button class="btn btn-primary" id="btnPgSocialScrape" type="button">Scrape Profile</button>
+
+      <!-- Form Scrape Content -->
+      <div id="pgScrapeFields" class="form-group">
+        <label for="pgUrl">URL</label>
+        <div style="display:flex; gap:10px; align-items:flex-start;">
+          <input id="pgUrl" type="url" placeholder="https://example.com/article" style="flex:1;" />
+          <button class="btn btn-primary" id="btnPgExtract" type="button">Extract</button>
+        </div>
       </div>
+
+      <!-- Form Search Google -->
+      <div id="pgSearchFields" style="display:none;">
+        <div class="form-group">
+          <label for="pgProvider">Provider</label>
+          <select id="pgProvider">
+            <option value="serper">Serper</option>
+            <option value="google">Google Search API</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="pgQuery">Query<span class="label-tag">q</span></label>
+          <input id="pgQuery" type="text" />
+        </div>
+        <div class="form-row" style="grid-template-columns: 1fr 1fr;">
+          <div class="form-group">
+            <label for="pgCountry">Country<span class="label-tag">gl</span></label>
+            <select id="pgCountry"></select>
+          </div>
+          <div class="form-group">
+            <label for="pgLanguage">Language<span class="label-tag">hl</span></label>
+            <select id="pgLanguage"></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="pgNum">Num Results</label>
+            <input id="pgNum" type="number" min="1" max="100" value="10" />
+          </div>
+          <div class="form-group">
+            <label for="pgPage">Page</label>
+            <input id="pgPage" type="number" min="1" value="1" />
+          </div>
+          <div class="form-group form-group-btn">
+            <button class="btn btn-primary" id="btnPgSearch" type="button">Search</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Form Social Media -->
+      <div id="pgSocialFields" style="display:none;">
+        <div class="form-row" style="grid-template-columns: 1fr 1fr;">
+          <div class="form-group">
+            <label for="pgSocialPlatform">Platform</label>
+            <select id="pgSocialPlatform">
+              <option value="facebook" selected>Facebook</option>
+              <option value="instagram">Instagram</option>
+              <option value="linkedin">LinkedIn</option>
+              <option value="tiktok">TikTok</option>
+              <option value="x">X / Twitter</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="pgSocialTipe">Tipe Data</label>
+            <select id="pgSocialTipe">
+              <option value="profile" selected>Profile</option>
+              <option value="friend">Friend (FB)</option>
+              <option value="following">Following (X/IG)</option>
+              <option value="followers">Followers (X/IG)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" id="pgSocialLimitGroup" style="display:none;">
+          <label for="pgSocialLimit">Limit Crawl Data</label>
+          <input id="pgSocialLimit" type="number" min="1" max="5000" value="50" placeholder="Contoh: 100" />
+        </div>
+        <div class="form-group">
+          <label for="pgSocialUsername">Username / URL Target</label>
+          <div style="display:flex; gap:10px; align-items:flex-start;">
+            <input id="pgSocialUsername" type="text" placeholder="e.g. jeand.dev atau https://www.facebook.com/jeand.dev" style="flex:1;" />
+            <button class="btn btn-primary" id="btnPgSocialScrape" type="button">Scrape Data</button>
+          </div>
+        </div>
+      </div>
+
+      <p id="pgStatus" style="min-height:18px; font-size:13px; color:var(--muted); margin-top:4px;"></p>
     </div>
   </div>
 
-  <p id="pgStatus" style="min-height:18px; font-size:13px; color:var(--muted); margin-top:4px;"></p>
-</div>
+  <div class="playground-right">
+    
+    <div class="card" id="pgResultCard" style="display:none;">
+      <div class="detail-grid">
+        <div class="full">
+          <div class="detail-label">Title</div>
+          <div class="detail-value" id="pgTitle"></div>
+        </div>
+        <div>
+          <div class="detail-label">Published</div>
+          <div class="detail-value" id="pgPublished"></div>
+        </div>
+        <div>
+          <div class="detail-label">Updated</div>
+          <div class="detail-value" id="pgUpdated"></div>
+        </div>
+      </div>
+      <div class="detail-label" style="margin-bottom:6px;">Content</div>
+      <pre id="pgContent" class="result-pre"></pre>
+    </div>
 
-<div class="card" id="pgResultCard" style="max-width:720px; margin-top:20px; display:none;">
-  <div class="detail-grid">
-    <div class="full">
-      <div class="detail-label">Title</div>
-      <div class="detail-value" id="pgTitle"></div>
+    <div class="card" id="pgSearchResultCard" style="display:none;">
+      <div class="detail-label" style="margin-bottom:10px;">Results</div>
+      <div id="pgSearchResults"></div>
     </div>
-    <div>
-      <div class="detail-label">Published</div>
-      <div class="detail-value" id="pgPublished"></div>
+
+    <div class="card" id="pgSocialResultCard" style="display:none;">
+      <div class="detail-label" style="margin-bottom:6px;">Response JSON</div>
+      <pre id="pgSocialJson" class="result-pre"></pre>
     </div>
-    <div>
-      <div class="detail-label">Updated</div>
-      <div class="detail-value" id="pgUpdated"></div>
-    </div>
+    
   </div>
-  <div class="detail-label" style="margin-bottom:6px;">Content</div>
-  <pre id="pgContent" style="white-space:pre-wrap; word-break:break-word; font-family:inherit; font-size:13.5px; line-height:1.6; max-height:420px; overflow-y:auto; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:14px; margin:0;"></pre>
-</div>
 
-<div class="card" id="pgSearchResultCard" style="max-width:720px; margin-top:20px; display:none;">
-  <div class="detail-label" style="margin-bottom:10px;">Results</div>
-  <div id="pgSearchResults"></div>
-</div>
-
-<div class="card" id="pgSocialResultCard" style="max-width:720px; margin-top:20px; display:none;">
-  <div class="detail-label" style="margin-bottom:6px;">Response JSON</div>
-  <pre id="pgSocialJson" style="white-space:pre-wrap; word-break:break-word; font-family:monospace; font-size:13.5px; line-height:1.6; max-height:420px; overflow-y:auto; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:14px; margin:0;"></pre>
 </div>
 {% endblock %}
 

@@ -17,7 +17,7 @@ from app.services import settings as settings_service
 from app.services.client_ip import get_client_ip
 from app.services.rate_limiter import check_rate_limit
 from app.extractor.social_facebook import scrape_facebook_profile_sync
-from app.extractor.social_x import scrape_x_profile_sync # <-- IMPORT EXTRACTOR X BARU
+from app.extractor.social_x import scrape_x_profile_sync 
 
 router = APIRouter(tags=["scrape-social-media"])
 
@@ -75,13 +75,12 @@ async def scrape_social_media(
         if platform not in ["facebook", "x"]:
             raise HTTPException(status_code=400, detail=f"Scraping for platform '{platform}' is not supported yet. (Coming soon)")
 
-        if tipe not in ["profile", "friend"]:
-            raise HTTPException(status_code=400, detail="Currently, only 'profile' and 'friend' types are supported.")
+        if platform == "facebook" and tipe not in ["profile", "friend"]:
+            raise HTTPException(status_code=400, detail="Facebook only supports 'profile' and 'friend'.")
+        if platform == "x" and tipe not in ["profile", "following", "followers"]:
+            raise HTTPException(status_code=400, detail="X (Twitter) only supports 'profile', 'following', and 'followers'.")
 
-        if platform == "x" and tipe == "friend":
-            raise HTTPException(status_code=400, detail="For platform X, 'friend' extraction is not supported yet. Please use 'profile'.")
-
-        if tipe == "friend" and not limit_count:
+        if tipe in ["friend", "following", "followers"] and not limit_count:
             limit_count = 50
 
         if username.startswith("http"):

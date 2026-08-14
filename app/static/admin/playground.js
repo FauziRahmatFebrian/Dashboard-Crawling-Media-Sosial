@@ -42,6 +42,11 @@ $(function () {
     $("#pgSearchResultCard").hide();
     $("#pgSocialResultCard").hide(); 
     $("#pgStatus").text("");
+    
+    if (mode === "social") {
+        $("#pgSocialPlatform").trigger("change");
+    }
+    
     if (mode === "search") initSearchSelect2();
   });
 
@@ -167,17 +172,42 @@ $(function () {
     const platform = $("#pgSocialPlatform").val();
     let placeholderTxt = "Masukkan username atau URL...";
     
-    if (platform === "facebook") placeholderTxt = "e.g. jeand.dev atau https://facebook.com/jeand.dev";
-    else if (platform === "instagram") placeholderTxt = "e.g. jennierubyjane atau https://instagram.com/jennierubyjane";
-    else if (platform === "linkedin") placeholderTxt = "e.g. william-gates atau https://linkedin.com/in/william-gates";
-    else if (platform === "tiktok") placeholderTxt = "e.g. @khaby.lame atau https://tiktok.com/@khaby.lame";
-    else if (platform === "x") placeholderTxt = "e.g. elonmusk atau https://x.com/elonmusk";
+    const tipeSelect = $("#pgSocialTipe");
+    tipeSelect.empty(); 
+
+    if (platform === "facebook") {
+        placeholderTxt = "e.g. jeand.dev atau https://facebook.com/jeand.dev";
+        tipeSelect.append('<option value="profile" selected>Profile</option>');
+        tipeSelect.append('<option value="friend">Friend</option>');
+    } 
+    else if (platform === "instagram") {
+        placeholderTxt = "e.g. jennierubyjane atau https://instagram.com/jennierubyjane";
+        tipeSelect.append('<option value="profile" selected>Profile</option>');
+        tipeSelect.append('<option value="following">Following</option>');
+        tipeSelect.append('<option value="followers">Followers</option>');
+    } 
+    else if (platform === "x") {
+        placeholderTxt = "e.g. elonmusk atau https://x.com/elonmusk";
+        tipeSelect.append('<option value="profile" selected>Profile</option>');
+        tipeSelect.append('<option value="following">Following</option>');
+        tipeSelect.append('<option value="followers">Followers</option>');
+    }
+    else if (platform === "linkedin") {
+        placeholderTxt = "e.g. william-gates atau https://linkedin.com/in/william-gates";
+        tipeSelect.append('<option value="profile" selected>Profile</option>');
+    } 
+    else if (platform === "tiktok") {
+        placeholderTxt = "e.g. @khaby.lame atau https://tiktok.com/@khaby.lame";
+        tipeSelect.append('<option value="profile" selected>Profile</option>');
+    }
     
     $("#pgSocialUsername").attr("placeholder", placeholderTxt);
+    tipeSelect.trigger("change"); // Trigger logic limit box
   });
 
   $("#pgSocialTipe").on("change", () => {
-    if ($("#pgSocialTipe").val() === "friend") {
+    const val = $("#pgSocialTipe").val();
+    if (["friend", "following", "followers"].includes(val)) {
       $("#pgSocialLimitGroup").show();
     } else {
       $("#pgSocialLimitGroup").hide();

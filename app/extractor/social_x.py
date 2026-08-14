@@ -77,7 +77,6 @@ def extract_profile_info(page, username):
 
         const following = followCount(['/following']);
         const followers = followCount(['/verified_followers', '/followers']);
-
         const joinDate = textOf('[data-testid="UserJoinDate"]');
 
         let postsCount = null;
@@ -114,6 +113,44 @@ def extract_about_page(page):
         return items;
     }''')
 
+def extract_visible_user_cells(page):
+    return page.evaluate('''() => {
+        const sidebarColumn = document.querySelector('[data-testid="sidebarColumn"]');
+        const cells = document.querySelectorAll('[data-testid="UserCell"]');
+        const result = [];
+
+        cells.forEach(cell => {
+            if (sidebarColumn && sidebarColumn.contains(cell)) return;
+
+            const link = cell.querySelector('a[href^="/"]');
+            const profilePath = link ? link.getAttribute('href').replace(/^\\//, '') : null;
+            const profileUrl = profilePath ? `https://x.com/${profilePath}` : null;
+            const verified = !!cell.querySelector('[data-testid="icon-verified"]');
+            const lines = cell.innerText.split('\\n').map(s => s.trim()).filter(Boolean);
+            const name = lines.length > 0 ? lines[0] : null;
+            const handleLine = lines.find(l => l.startsWith('@'));
+
+            let bio = null;
+            if (handleLine) {
+                const idx = lines.indexOf(handleLine);
+                const bioLines = lines.slice(idx + 1).filter(l => l !== 'Follow' && l !== 'Following');
+                if (bioLines.length > 0) bio = bioLines.join(' ');
+            }
+
+            if (!name || !handleLine) return;
+
+            result.push({
+                name,
+                handle: handleLine || null,
+                profile_url: profileUrl,
+                verified,
+                bio,
+            });
+        });
+
+        return result;
+    }''')
+
 def scrape_x_profile_sync(target_url: str, cookie_file: str, proxies: list, tipe: str = "profile", limit_count: int = 50, headless: bool = True):
     cookies = parse_netscape_cookies(cookie_file)
     if not cookies:
@@ -127,12 +164,18 @@ def scrape_x_profile_sync(target_url: str, cookie_file: str, proxies: list, tipe
         
         try:
             with sync_playwright() as p:
-                browser = p.chromium.launch(headless=headless)
+                browser = p.chromium.launch(
+                    headless=headless,
+                    args=["--disable-blink-features=AutomationControlled"]
+                )
+                
                 context_kwargs = {"user_agent": USER_AGENT, "viewport": {"width": 1280, "height": 900}}
                 if proxy:
                     context_kwargs["proxy"] = proxy
                 
                 context = browser.new_context(**context_kwargs)
+
+                context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
 
                 try:
                     context.add_cookies(cookies)
@@ -169,7 +212,6 @@ def scrape_x_profile_sync(target_url: str, cookie_file: str, proxies: list, tipe
                             pass
 
                         profile_info = extract_profile_info(page, target_username)
-                        
                         result_data = {
                             "url": base_profile_url,
                             "type": tipe,
@@ -177,19 +219,74 @@ def scrape_x_profile_sync(target_url: str, cookie_file: str, proxies: list, tipe
                             "about": []
                         }
 
-                        # 2. Buka Halaman About
                         about_url = f"{base_profile_url}/about"
                         try:
-                            page.goto(about_url, wait_until="domcontentloaded", timeout=15000)
+                            page.goto(about_url, wait_until="domcontentloaded", timeout=10000)
                             time.sleep(2)
-                            try:
-                                page.wait_for_selector('[data-testid="pivot"]', timeout=5000)
-                            except Exception:
-                                pass
-                            
                             result_data["about"] = extract_about_page(page)
                         except Exception:
                             pass 
+
+                        browser.close()
+                        return result_data, None
+
+                    elif tipe in ["following", "followers"]:
+                        list_url = f"{base_profile_url}/{tipe}"
+                        page.goto(list_url, wait_until="domcontentloaded", timeout=20000)
+                        time.sleep(3)
+
+                        if "login" in page.url or "flow/login" in page.url:
+                            browser.close()
+                            return None, "blocked_or_invalid_cookie"
+                        
+                        status = detect_page_status(page)
+                        if status:
+                            browser.close()
+                            return None, f"Account is {status}"
+
+                        try:
+                            page.wait_for_selector('[data-testid="UserCell"]', timeout=10000)
+                        except Exception:
+                            pass 
+
+                        extracted_users = []
+                        seen_handles = set()
+                        stale_rounds = 0
+                        max_scrolls = min((limit_count // 10) + 5, 100)
+
+                        for _ in range(max_scrolls):
+                            cells = extract_visible_user_cells(page)
+                            new_count = 0
+                            
+                            for u in cells:
+                                key = u.get("handle")
+                                if key and key not in seen_handles:
+                                    seen_handles.add(key)
+                                    extracted_users.append(u)
+                                    new_count += 1
+                                    
+                            if len(extracted_users) >= limit_count:
+                                break
+
+                            if new_count == 0:
+                                stale_rounds += 1
+                                if stale_rounds >= 3:
+                                    break
+                            else:
+                                stale_rounds = 0
+
+                            page.keyboard.press("End")
+                            time.sleep(random.uniform(1.5, 2.5))
+
+                        extracted_users = extracted_users[:limit_count]
+
+                        result_data = {
+                            "url": base_profile_url,
+                            "type": tipe,
+                            "limit_requested": limit_count,
+                            "total_scraped": len(extracted_users),
+                            "data": extracted_users
+                        }
 
                         browser.close()
                         return result_data, None
