@@ -191,6 +191,7 @@ $(function () {
         tipeSelect.append('<option value="profile" selected>Profile</option>');
         tipeSelect.append('<option value="following">Following</option>');
         tipeSelect.append('<option value="followers">Followers</option>');
+        tipeSelect.append('<option value="posts">Posts</option>');
     }
     else if (platform === "linkedin") {
         placeholderTxt = "e.g. william-gates atau https://linkedin.com/in/william-gates";
@@ -207,7 +208,7 @@ $(function () {
 
   $("#pgSocialTipe").on("change", () => {
     const val = $("#pgSocialTipe").val();
-    if (["friend", "following", "followers"].includes(val)) {
+    if (["friend", "following", "followers","posts"].includes(val)) {
       $("#pgSocialLimitGroup").show();
     } else {
       $("#pgSocialLimitGroup").hide();

@@ -151,6 +151,64 @@ def extract_visible_user_cells(page):
         return result;
     }''')
 
+# --- TAMBAHAN UNTUK POSTS / TWEETS ---
+def parse_engagement_label(label):
+    result = {"replies": None, "reposts": None, "likes": None, "bookmarks": None, "views": None}
+    if not label:
+        return result
+    patterns = {
+        "replies": r"([\d,]+)\s+repl",
+        "reposts": r"([\d,]+)\s+repost",
+        "likes": r"([\d,]+)\s+like",
+        "bookmarks": r"([\d,]+)\s+bookmark",
+        "views": r"([\d,]+)\s+view",
+    }
+    for key, pattern in patterns.items():
+        match = re.search(pattern, label, re.IGNORECASE)
+        if match:
+            result[key] = match.group(1).replace(",", "")
+    return result
+
+def extract_visible_tweets(page):
+    return page.evaluate('''() => {
+        const sidebarColumn = document.querySelector('[data-testid="sidebarColumn"]');
+        const articles = document.querySelectorAll('article[data-testid="tweet"]');
+        const result = [];
+
+        articles.forEach(article => {
+            if (sidebarColumn && sidebarColumn.contains(article)) return;
+
+            const textEl = article.querySelector('[data-testid="tweetText"]');
+            const text = textEl ? textEl.innerText.trim() : null;
+
+            const timeEl = article.querySelector('time');
+            const datetime = timeEl ? timeEl.getAttribute('datetime') : null;
+
+            let permalink = null;
+            if (timeEl) {
+                const link = timeEl.closest('a');
+                if (link) permalink = link.href;
+            }
+
+            const groupEl = article.querySelector('[role="group"][aria-label]');
+            const engagementLabel = groupEl ? groupEl.getAttribute('aria-label') : null;
+
+            const isRepost = /reposted$/i.test(
+                (article.querySelector('[data-testid="socialContext"]')?.innerText || '').trim()
+            );
+
+            const avatarImg = article.querySelector('[data-testid^="UserAvatar-Container-"] img');
+            const avatarUrl = avatarImg ? avatarImg.src : null;
+
+            if (text || permalink) {
+                result.push({ text, datetime, permalink, engagementLabel, isRepost, avatarUrl });
+            }
+        });
+
+        return result;
+    }''')
+# ------------------------------------
+
 def scrape_x_profile_sync(target_url: str, cookie_file: str, proxies: list, tipe: str = "profile", limit_count: int = 50, headless: bool = True):
     cookies = parse_netscape_cookies(cookie_file)
     if not cookies:
@@ -279,13 +337,88 @@ def scrape_x_profile_sync(target_url: str, cookie_file: str, proxies: list, tipe
                             time.sleep(random.uniform(1.5, 2.5))
 
                         extracted_users = extracted_users[:limit_count]
-
                         result_data = {
                             "url": base_profile_url,
                             "type": tipe,
                             "limit_requested": limit_count,
                             "total_scraped": len(extracted_users),
                             "data": extracted_users
+                        }
+
+                        browser.close()
+                        return result_data, None
+
+                    elif tipe == "posts":
+                        page.goto(target_url, wait_until="domcontentloaded", timeout=20000)
+                        time.sleep(3)
+
+                        if "login" in page.url or "flow/login" in page.url:
+                            browser.close()
+                            return None, "blocked_or_invalid_cookie"
+                        
+                        status = detect_page_status(page)
+                        if status:
+                            browser.close()
+                            return None, f"Account is {status}"
+
+                        try:
+                            page.wait_for_selector('article[data-testid="tweet"]', timeout=10000)
+                        except Exception:
+                            pass 
+
+                        extracted_posts = []
+                        seen_keys = set()
+                        stale_rounds = 0
+                        scroll_count = 0
+                        
+                        scroll_batch_size = 6
+                        max_scrolls_safety = max(10, (limit_count // scroll_batch_size) * 3)
+
+                        while len(extracted_posts) < limit_count and scroll_count < max_scrolls_safety:
+                            tweets = extract_visible_tweets(page)
+                            new_count = 0
+                            
+                            for t in tweets:
+                                if len(extracted_posts) >= limit_count:
+                                    break
+                                
+                                key = t.get("permalink") or t.get("text")
+                                if key and key not in seen_keys:
+                                    seen_keys.add(key)
+                                    engagement = parse_engagement_label(t.get("engagementLabel"))
+                                    post_data = {
+                                        "text": t.get("text"),
+                                        "datetime": t.get("datetime"),
+                                        "permalink": t.get("permalink"),
+                                        "is_repost": t.get("isRepost"),
+                                        "avatar_url": t.get("avatarUrl"),
+                                        **engagement,
+                                    }
+                                    extracted_posts.append(post_data)
+                                    new_count += 1
+                                    
+                            if new_count == 0:
+                                stale_rounds += 1
+                                if stale_rounds >= 3:
+                                    break
+                            else:
+                                stale_rounds = 0
+
+                            if len(extracted_posts) >= limit_count:
+                                break
+
+                            page.keyboard.press("End")
+                            time.sleep(random.uniform(2.0, 3.5))
+                            scroll_count += 1
+
+                        extracted_posts = extracted_posts[:limit_count]
+                        result_data = {
+                            "url": base_profile_url,
+                            "type": tipe,
+                            "limit_requested": limit_count,
+                            "total_scraped": len(extracted_posts),
+                            "scrolls_used": scroll_count,
+                            "data": extracted_posts
                         }
 
                         browser.close()
