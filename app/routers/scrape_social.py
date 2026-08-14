@@ -18,6 +18,7 @@ from app.services.client_ip import get_client_ip
 from app.services.rate_limiter import check_rate_limit
 from app.extractor.social_facebook import scrape_facebook_profile_sync
 from app.extractor.social_x import scrape_x_profile_sync 
+from app.extractor.social_instagram import scrape_instagram_profile_sync 
 
 router = APIRouter(tags=["scrape-social-media"])
 
@@ -72,15 +73,17 @@ async def scrape_social_media(
             await _log_social(db, platform=platform, tipe=tipe, username=username, status="rate_limited", duration=0, ip=ip, api_key_id=api_key.id, error_message="Rate limit exceeded")
             raise HTTPException(status_code=429, detail="Too many requests. Rate limit exceeded.")
 
-        if platform not in ["facebook", "x"]:
+        if platform not in ["facebook", "x", "instagram"]:
             raise HTTPException(status_code=400, detail=f"Scraping for platform '{platform}' is not supported yet. (Coming soon)")
 
         if platform == "facebook" and tipe not in ["profile", "friend"]:
             raise HTTPException(status_code=400, detail="Facebook only supports 'profile' and 'friend'.")
-        if platform == "x" and tipe not in ["profile", "following", "followers","posts"]:
+        if platform == "x" and tipe not in ["profile", "following", "followers", "posts"]:
             raise HTTPException(status_code=400, detail="X (Twitter) only supports 'profile', 'following', 'followers', and 'posts'.")
+        if platform == "instagram" and tipe not in ["profile"]:
+            raise HTTPException(status_code=400, detail="Instagram currently only supports 'profile' extraction.")
 
-        if tipe in ["friend", "following", "followers","posts"] and not limit_count:
+        if tipe in ["friend", "following", "followers", "posts"] and not limit_count:
             limit_count = 50
 
         if username.startswith("http"):
@@ -91,6 +94,8 @@ async def scrape_social_media(
                 target_url = f"https://www.facebook.com/{username_clean}"
             elif platform == "x":
                 target_url = f"https://x.com/{username_clean}"
+            elif platform == "instagram":
+                target_url = f"https://www.instagram.com/{username_clean}/"
 
         cookie_record = (await db.execute(select(SocialMediaCookie).where(
             SocialMediaCookie.tipe.ilike(f"%{platform}%"), 
@@ -124,6 +129,10 @@ async def scrape_social_media(
         elif platform == "x":
             profile_data, error = await loop.run_in_executor(
                 None, scrape_x_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
+            )
+        elif platform == "instagram":
+            profile_data, error = await loop.run_in_executor(
+                None, scrape_instagram_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
             )
 
         duration = round(time.perf_counter() - started, 3)
