@@ -33,7 +33,6 @@ def parse_netscape_cookies(file_path):
             cookies.append(cookie)
     return cookies
 
-
 def extract_profile_via_meta(page):
     data = page.evaluate('''() => {
         function metaContent(prop) {
@@ -64,7 +63,6 @@ def extract_profile_via_meta(page):
             result[key] = m.group(1)
 
     return result
-
 
 def extract_profile_via_header(page, username):
     data = page.evaluate('''(args) => {
@@ -119,6 +117,60 @@ def extract_profile_via_header(page, username):
 
     return data
 
+def scroll_dialog(page):
+    return page.evaluate('''() => {
+        const dialog = document.querySelector('div[role="dialog"]');
+        if (!dialog) return false;
+
+        const candidates = Array.from(dialog.querySelectorAll('div'));
+        const scrollEl = candidates.find(
+            el => el.scrollHeight > el.clientHeight + 10 && el.clientHeight > 100
+        );
+        if (!scrollEl) return false;
+
+        scrollEl.scrollTop = scrollEl.scrollHeight;
+        return true;
+    }''')
+
+def extract_visible_rows(page):
+    return page.evaluate('''() => {
+        const dialog = document.querySelector('div[role="dialog"]');
+        if (!dialog) return [];
+
+        const imgs = dialog.querySelectorAll('img[alt$="profile picture"]');
+        const result = [];
+        const seen = new Set();
+        const buttonLabels = ['Follow', 'Following', 'Remove', 'Requested'];
+
+        imgs.forEach(img => {
+            const alt = img.alt || '';
+            const match = alt.match(/^(.*)'s profile picture$/);
+            const username = match ? match[1] : null;
+            if (!username || seen.has(username)) return;
+            seen.add(username);
+
+            const row = img.closest('li') || img.closest('div[role="none"]') || img.parentElement;
+            let fullName = null;
+
+            if (row) {
+                const lines = row.innerText.split('\\n').map(s => s.trim()).filter(Boolean);
+                const uIdx = lines.indexOf(username);
+                if (uIdx >= 0 && lines.length > uIdx + 1) {
+                    const next = lines[uIdx + 1];
+                    if (!buttonLabels.includes(next)) fullName = next;
+                }
+            }
+
+            result.push({
+                username,
+                full_name: fullName,
+                avatar_url: img.src,
+                profile_url: `https://www.instagram.com/${username}/`,
+            });
+        });
+
+        return result;
+    }''')
 
 def scrape_instagram_profile_sync(target_url: str, cookie_file: str, proxies: list, tipe: str = "profile", limit_count: int = 50, headless: bool = True):
     cookies = parse_netscape_cookies(cookie_file)
@@ -143,7 +195,6 @@ def scrape_instagram_profile_sync(target_url: str, cookie_file: str, proxies: li
                     context_kwargs["proxy"] = proxy
                 
                 context = browser.new_context(**context_kwargs)
-
                 context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
 
                 try:
@@ -154,9 +205,8 @@ def scrape_instagram_profile_sync(target_url: str, cookie_file: str, proxies: li
 
                 page = context.new_page()
 
-                # Block resource yang tidak perlu agar scraping cepat
                 def route_intercept(route):
-                    if route.request.resource_type in ["media", "font", "stylesheet"]:
+                    if route.request.resource_type in ["image", "media", "font"]:
                         route.abort()
                     else:
                         route.continue_()
@@ -208,7 +258,6 @@ def scrape_instagram_profile_sync(target_url: str, cookie_file: str, proxies: li
                                 "source": "dom_header"
                             }
                         else:
-                            # Fallback ke meta tags jika DOM berubah
                             meta_profile = extract_profile_via_meta(page)
                             meta_profile["is_private"] = is_private
                             meta_profile["source"] = "meta_fallback"
@@ -224,9 +273,95 @@ def scrape_instagram_profile_sync(target_url: str, cookie_file: str, proxies: li
                         browser.close()
                         return result_data, None
 
+                    elif tipe in ["following", "followers"]:
+                        page.goto(target_url, wait_until="domcontentloaded", timeout=25000)
+                        time.sleep(3)
+
+                        if "accounts/login" in page.url:
+                            browser.close()
+                            return None, "blocked_or_invalid_cookie"
+
+                        body_text = page.evaluate("() => document.body.innerText || ''")
+                        if "Sorry, this page isn't available" in body_text or "Maaf, halaman ini tidak tersedia" in body_text:
+                            browser.close()
+                            return None, "not_found"
+
+                        is_private = "This Account is Private" in body_text
+
+                        try:
+                            stat_link = page.locator(f'header a[role="link"]:has-text("{tipe}")').first
+                            stat_link.click(timeout=8000)
+                        except Exception:
+                            browser.close()
+                            if is_private:
+                                return None, "private_no_access"
+                            return None, f"link_{tipe}_not_found_or_private"
+
+                        time.sleep(2)
+
+                        try:
+                            page.wait_for_selector('div[role="dialog"]', timeout=10000)
+                        except Exception:
+                            browser.close()
+                            if is_private:
+                                return None, "private_no_access"
+                            return None, "no_dialog_found"
+
+                        time.sleep(1.5)
+
+                        seen_usernames = set()
+                        extracted_users = []
+                        stale_rounds = 0
+                        scroll_count = 0
+                        
+                        scroll_batch_size = 8
+                        max_scrolls_safety = max(10, (limit_count // scroll_batch_size) * 3)
+
+                        while len(extracted_users) < limit_count and scroll_count < max_scrolls_safety:
+                            rows = extract_visible_rows(page)
+                            new_count = 0
+                            for r in rows:
+                                if len(extracted_users) >= limit_count:
+                                    break
+                                if r["username"] not in seen_usernames:
+                                    seen_usernames.add(r["username"])
+                                    extracted_users.append(r)
+                                    new_count += 1
+
+                            if new_count == 0:
+                                stale_rounds += 1
+                                if stale_rounds >= 3:
+                                    break
+                            else:
+                                stale_rounds = 0
+
+                            if len(extracted_users) >= limit_count:
+                                break
+
+                            scrolled = scroll_dialog(page)
+                            if not scrolled:
+                                break
+                            
+                            time.sleep(random.uniform(1.5, 2.5))
+                            scroll_count += 1
+
+                        extracted_users = extracted_users[:limit_count]
+                        result_data = {
+                            "url": target_url,
+                            "type": tipe,
+                            "is_private": is_private,
+                            "limit_requested": limit_count,
+                            "total_scraped": len(extracted_users),
+                            "scrolls_used": scroll_count,
+                            "data": extracted_users
+                        }
+
+                        browser.close()
+                        return result_data, None
+
                     else:
                         browser.close()
-                        return None, f"Tipe '{tipe}' belum didukung sepenuhnya untuk platform Instagram. (Gunakan 'profile')"
+                        return None, f"Tipe '{tipe}' belum didukung untuk platform Instagram."
 
                 except Exception as e:
                     browser.close()
