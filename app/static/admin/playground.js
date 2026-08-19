@@ -185,6 +185,7 @@ $(function () {
         tipeSelect.append('<option value="profile" selected>Profile</option>');
         tipeSelect.append('<option value="following">Following</option>');
         tipeSelect.append('<option value="followers">Followers</option>');
+        tipeSelect.append('<option value="posts">Posts</option>');
     } 
     else if (platform === "x") {
         placeholderTxt = "e.g. elonmusk atau https://x.com/elonmusk";
@@ -220,7 +221,7 @@ $(function () {
     const platform = $("#pgSocialPlatform").val();
     const tipe = $("#pgSocialTipe").val();
     const username = $("#pgSocialUsername").val().trim();
-    const limit_count = parseInt($("#pgSocialLimit").val(), 10) || 50;
+    const limit_count = parseInt($("#pgSocialLimit").val(), 10) || 10;
 
     if (!apiKey) {
       showToast("Enter an API key first", true);

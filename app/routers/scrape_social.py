@@ -80,8 +80,8 @@ async def scrape_social_media(
             raise HTTPException(status_code=400, detail="Facebook only supports 'profile' and 'friend'.")
         if platform == "x" and tipe not in ["profile", "following", "followers", "posts"]:
             raise HTTPException(status_code=400, detail="X (Twitter) only supports 'profile', 'following', 'followers', and 'posts'.")
-        if platform == "instagram" and tipe not in ["profile", "following", "followers"]:
-            raise HTTPException(status_code=400, detail="Instagram currently only supports 'profile', 'following', and 'followers'.")
+        if platform == "instagram" and tipe not in ["profile", "following", "followers", "posts"]:
+            raise HTTPException(status_code=400, detail="Instagram currently only supports 'profile', 'following', 'followers', and 'posts'.")
 
         if tipe in ["friend", "following", "followers", "posts"] and not limit_count:
             limit_count = 50

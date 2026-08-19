@@ -33,6 +33,7 @@ def parse_netscape_cookies(file_path):
             cookies.append(cookie)
     return cookies
 
+
 def extract_profile_via_meta(page):
     data = page.evaluate('''() => {
         function metaContent(prop) {
@@ -63,6 +64,7 @@ def extract_profile_via_meta(page):
             result[key] = m.group(1)
 
     return result
+
 
 def extract_profile_via_header(page, username):
     data = page.evaluate('''(args) => {
@@ -117,6 +119,7 @@ def extract_profile_via_header(page, username):
 
     return data
 
+
 def scroll_dialog(page):
     return page.evaluate('''() => {
         const dialog = document.querySelector('div[role="dialog"]');
@@ -131,6 +134,7 @@ def scroll_dialog(page):
         scrollEl.scrollTop = scrollEl.scrollHeight;
         return true;
     }''')
+
 
 def extract_visible_rows(page):
     return page.evaluate('''() => {
@@ -171,6 +175,66 @@ def extract_visible_rows(page):
 
         return result;
     }''')
+
+
+# --- TAMBAHAN UNTUK POSTS ---
+def extract_grid_links(page):
+    return page.evaluate('''() => {
+        const anchors = document.querySelectorAll('main a[href*="/p/"], main a[href*="/reel/"]');
+        const result = [];
+        const seen = new Set();
+
+        anchors.forEach(a => {
+            const href = a.getAttribute('href');
+            if (!href || seen.has(href)) return;
+            seen.add(href);
+
+            const img = a.querySelector('img');
+            result.push({
+                post_url: `https://www.instagram.com${href}`,
+                thumbnail_url: img ? img.src : null,
+                caption_from_thumbnail: img ? img.alt : null,
+                is_reel: href.includes('/reel/'),
+            });
+        });
+
+        return result;
+    }''')
+
+
+def extract_post_detail_via_meta(page):
+    data = page.evaluate('''() => {
+        function metaContent(prop) {
+            const el = document.querySelector(`meta[property="${prop}"]`)
+                || document.querySelector(`meta[name="${prop}"]`);
+            return el ? el.content : null;
+        }
+        return {
+            ogTitle: metaContent('og:title'),
+            ogDescription: metaContent('og:description'),
+            ogImage: metaContent('og:image'),
+            ogVideo: metaContent('og:video'),
+        };
+    }''')
+
+    desc = data.get("ogDescription") or ""
+
+    likes_match = re.search(r"([\d.,]+[KMB]?)\s+likes", desc, re.IGNORECASE)
+    comments_match = re.search(r"([\d.,]+[KMB]?)\s+comments", desc, re.IGNORECASE)
+    date_match = re.search(r"on (\w+ \d{1,2}, \d{4})", desc)
+    caption_match = re.search(r':\s*"(.+)"\s*$', desc)
+
+    return {
+        "likes": likes_match.group(1) if likes_match else None,
+        "comments": comments_match.group(1) if comments_match else None,
+        "posted_date": date_match.group(1) if date_match else None,
+        "caption": caption_match.group(1) if caption_match else None,
+        "media_url": data.get("ogVideo") or data.get("ogImage"),
+        "is_video": bool(data.get("ogVideo")),
+        "raw_description": desc or None,
+    }
+# -----------------------------
+
 
 def scrape_instagram_profile_sync(target_url: str, cookie_file: str, proxies: list, tipe: str = "profile", limit_count: int = 50, headless: bool = True):
     cookies = parse_netscape_cookies(cookie_file)
@@ -354,6 +418,89 @@ def scrape_instagram_profile_sync(target_url: str, cookie_file: str, proxies: li
                             "total_scraped": len(extracted_users),
                             "scrolls_used": scroll_count,
                             "data": extracted_users
+                        }
+
+                        browser.close()
+                        return result_data, None
+
+                    elif tipe == "posts":
+                        page.goto(target_url, wait_until="domcontentloaded", timeout=25000)
+                        time.sleep(3)
+
+                        if "accounts/login" in page.url:
+                            browser.close()
+                            return None, "blocked_or_invalid_cookie"
+
+                        body_text = page.evaluate("() => document.body.innerText || ''")
+                        if "Sorry, this page isn't available" in body_text or "Maaf, halaman ini tidak tersedia" in body_text:
+                            browser.close()
+                            return None, "not_found"
+
+                        is_private = "This Account is Private" in body_text
+                        if is_private:
+                            browser.close()
+                            return None, "private_no_access"
+
+                        try:
+                            page.wait_for_selector('main a[href*="/p/"], main a[href*="/reel/"]', timeout=10000)
+                        except Exception:
+                            browser.close()
+                            return None, "no_posts_found"
+
+                        seen_urls = set()
+                        collected = []
+                        stale_rounds = 0
+                        scroll_count = 0
+                        
+                        scroll_batch_size = 6
+                        max_scrolls_safety = max(10, (limit_count // scroll_batch_size) * 3)
+
+                        while len(collected) < limit_count and scroll_count < max_scrolls_safety:
+                            links = extract_grid_links(page)
+                            new_count = 0
+                            for link in links:
+                                if len(collected) >= limit_count:
+                                    break
+                                if link["post_url"] not in seen_urls:
+                                    seen_urls.add(link["post_url"])
+                                    collected.append(link)
+                                    new_count += 1
+
+                            if new_count == 0:
+                                stale_rounds += 1
+                                if stale_rounds >= 3:
+                                    break
+                            else:
+                                stale_rounds = 0
+
+                            if len(collected) >= limit_count:
+                                break
+
+                            page.keyboard.press("End")
+                            time.sleep(random.uniform(1.5, 2.5))
+                            scroll_count += 1
+
+                        collected = collected[:limit_count]
+
+                        for item in collected:
+                            try:
+                                page.goto(item["post_url"], wait_until="domcontentloaded", timeout=20000)
+                                time.sleep(random.uniform(1.5, 2.5))
+                                detail = extract_post_detail_via_meta(page)
+                                if not detail.get("caption") and item.get("caption_from_thumbnail"):
+                                    detail["caption"] = item.get("caption_from_thumbnail")
+                                item.update(detail)
+                            except Exception:
+                                item["detail_error"] = True
+
+                        result_data = {
+                            "url": target_url,
+                            "type": tipe,
+                            "is_private": is_private,
+                            "limit_requested": limit_count,
+                            "total_scraped": len(collected),
+                            "scrolls_used": scroll_count,
+                            "data": collected
                         }
 
                         browser.close()
