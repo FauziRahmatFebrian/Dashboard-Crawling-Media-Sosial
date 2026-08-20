@@ -5,7 +5,7 @@
 1. Ekstraksi otomatis: `title`, `content` (teks bersih), `published_at`, `updated_at`.
    - Artikel/berita: `trafilatura` atas HTML statis, dengan fallback bertingkat — kalau konten kosong/tipis (situs JS-heavy), otomatis render pakai Playwright lalu coba ekstrak ulang, dan sebagai upaya terakhir membaca teks lintas shadow DOM (untuk situs berbasis web component seperti MSN).
    - Media sosial: `Playwright` (render JS) + fallback meta tag Open Graph.
-2. REST API (`/scrape`) dikonfigurasi via `.env`, hanya butuh parameter `url` + header `X-API-Key`.
+2. REST API (`/scrape`) dikonfigurasi via `.env`, hanya butuh parameter `url` + header `Authorization: Bearer <api key>`.
 3. Panel admin (login, sidebar + topbar, tema terang) untuk:
    - **Dashboard** — kartu Total Sx`can/Sukses/Gagal + grafik total hit per hari (filter rentang tanggal).
    - **Playground** — uji `POST /scrape` langsung pakai API key sungguhan, sama seperti pemanggilan dari luar.
@@ -44,7 +44,7 @@ Untuk situs artikel yang kontennya di-render lewat JavaScript, `extract_generic`
    venv\Scripts\python -m playwright install chromium-headless-shell
    ```
 
-2. Salin `.env.example` ke `.env` dan sesuaikan (`ADMIN_API_KEY`, `SESSION_SECRET`, `SUPERADMIN_EMAIL`, dan `DB_HOST`/`DB_PORT`/`DB_DATABASE`/`DB_USERNAME`/`DB_PASSWORD` kalau kredensial MySQL berbeda dari `root` tanpa password).
+2. Salin `.env.example` ke `.env` dan sesuaikan (`GENERATE_KEY_SECRET`, `SESSION_SECRET`, `SUPERADMIN_EMAIL`, dan `DB_HOST`/`DB_PORT`/`DB_DATABASE`/`DB_USERNAME`/`DB_PASSWORD` kalau kredensial MySQL berbeda dari `root` tanpa password).
 
 3. Buat database, tabel MySQL, dan akun superadmin default:
 
@@ -79,7 +79,7 @@ Login di `/admin/login` dengan akun dari `admin_users` (default: `SUPERADMIN_EMA
 - `/admin/logs` — riwayat scrape (URL, status, durasi, sumber, IP pemanggil, API key); klik **Detail** untuk lihat judul/konten/tanggal terbit-update hasil ekstraksi, pesan error penuh, dan tombol **Blokir IP Ini**.
 - `/admin/blocked-ips` — kelola daftar IP yang diblokir dari `/scrape` (403 walau API key valid).
 - `/admin/settings` — nama website, logo & favicon (PNG/JPG/SVG/WEBP/ICO, maks 2MB), serta rate limit `/scrape`.
-- `/admin/docs` — API Docs (Swagger UI), hanya berisi dokumentasi `POST /scrape` dan `POST /api/admin/keys/{id}/revoke`. Hanya bisa diakses setelah login, tidak publik.
+- `/admin/docs` — API Docs (Swagger UI), hanya berisi dokumentasi `POST /scrape` dan `POST /api/generate/keys/{id}/revoke`. Hanya bisa diakses setelah login, tidak publik.
 
 ### Rate limiting & IP blocking
 
@@ -89,27 +89,27 @@ Login di `/admin/login` dengan akun dari `admin_users` (default: `SUPERADMIN_EMA
 
 ## Manajemen API Key via Postman
 
-Selain lewat panel admin, API key juga bisa dikelola lewat endpoint JSON — cocok untuk Postman. Semua endpoint ini butuh header `X-Admin-Key` yang nilainya sama dengan `ADMIN_API_KEY` di `.env`.
+Selain lewat panel admin, API key juga bisa dikelola lewat endpoint JSON — cocok untuk Postman. Semua endpoint ini butuh header `Authorization: Bearer <generate key secret>`, nilainya sama dengan `GENERATE_KEY_SECRET` di `.env` (bukan API key hasil generate — ini secret terpisah khusus untuk mengelola key).
 
-| Aksi | Method & Path | Header | Body |
-|---|---|---|---|
-| Generate key baru | `POST /api/admin/keys` | `X-Admin-Key: <admin key>` | `{"label": "postman-test"}` |
-| List semua key | `GET /api/admin/keys` | `X-Admin-Key: <admin key>` | - |
-| Revoke key | `POST /api/admin/keys/{id}/revoke` | `X-Admin-Key: <admin key>` | - |
-| Hapus permanen | `DELETE /api/admin/keys/{id}` | `X-Admin-Key: <admin key>` | - |
+| Aksi | Method & Path | Body |
+|---|---|---|
+| Generate key baru | `POST /api/generate/keys` | `{"label": "postman-test"}` |
+| List semua key | `GET /api/generate/keys` | - |
+| Revoke key | `POST /api/generate/keys/revoke` | `{"api_key": "sk_..."}` |
+| Hapus permanen | `DELETE /api/generate/keys` | `{"api_key": "sk_..."}` |
 
-Response `POST /api/admin/keys` menampilkan `api_key` mentah **hanya sekali** — simpan baik-baik, karena setelahnya hanya hash yang tersimpan di database.
+Response `POST /api/generate/keys` menampilkan `api_key` mentah **hanya sekali** — simpan baik-baik, karena setelahnya hanya hash yang tersimpan di database. Revoke dan hapus dilakukan pakai nilai `api_key` itu sendiri, bukan ID internal.
 
-> Catatan: endpoint ini sebelumnya ada di `/admin/keys`, sekarang dipindah ke `/api/admin/keys` supaya tidak bentrok dengan halaman panel admin (`/admin/keys`) yang pakai login session.
+> Catatan: endpoint ini sebelumnya ada di `/admin/keys`, lalu dipindah ke `/api/admin/keys`, sekarang jadi `/api/generate/keys` supaya tidak bentrok dengan halaman panel admin (`/admin/keys`) yang pakai login session.
 
 ## Endpoint Scrape
 
-`POST /scrape` butuh header `X-API-Key: <api key hasil generate>`.
+`POST /scrape` butuh header `Authorization: Bearer <api key hasil generate>`.
 
 ```bash
 curl -X POST http://127.0.0.1:8088/scrape \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: sk_xxx" \
+  -H "Authorization: Bearer sk_xxx" \
   -d "{\"url\": \"https://contoh.com/artikel\"}"
 ```
 
@@ -140,7 +140,7 @@ app/
   db_migrate.py        Migrasi ringan: ALTER TABLE kolom baru saat startup
   models.py            ApiKey, AdminUser, ScrapeLog, SiteSetting, BlockedIp
   schemas.py           Pydantic request/response schema
-  auth.py              Auth X-API-Key & X-Admin-Key (Postman)
+  auth.py              Auth Authorization: Bearer (consume) & generate-secret (Postman)
   session_auth.py       Auth session cookie (panel admin)
   security.py           Hash & verify password (bcrypt)
   browser_manager.py    Singleton browser Playwright
@@ -159,7 +159,7 @@ app/
     client_ip.py                 Ambil IP asli dari request (X-Forwarded-For fallback)
   routers/
     scrape.py             Endpoint POST /scrape (+rate limit, IP block, logging lengkap)
-    keys.py                Endpoint /api/admin/keys (Postman)
+    keys.py                Endpoint /api/generate/keys (Postman)
     admin_panel.py           Halaman panel admin (login, dashboard, playground, keys, users, logs, blocked-ips, settings)
     admin_data.py             Endpoint JSON untuk DataTable, dashboard stats, & aksi panel admin
   templates/admin/

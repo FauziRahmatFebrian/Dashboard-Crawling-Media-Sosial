@@ -77,7 +77,7 @@ $(function () {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-API-Key": apiKey,
+          "Authorization": `Bearer ${apiKey}`,
         },
         body: JSON.stringify({ query, num, country, language, page, provider }),
       });
@@ -139,7 +139,7 @@ $(function () {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-API-Key": apiKey,
+          "Authorization": `Bearer ${apiKey}`,
         },
         body: JSON.stringify({ url }),
       });
@@ -241,9 +241,9 @@ $(function () {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-API-Key": apiKey,
+          "Authorization": `Bearer ${apiKey}`,
         },
-        body: JSON.stringify({ platform, tipe, username, limit_count }), 
+        body: JSON.stringify({ platform, tipe, username, limit_count }),
       });
       const data = await res.json().catch(() => ({}));
 

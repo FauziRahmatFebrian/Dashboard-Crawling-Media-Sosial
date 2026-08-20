@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     db_database: str = "db_odeva_crawler"
     db_username: str = "root"
     db_password: str = ""
-    admin_api_key: str = "change-this-admin-key"
+    generate_key_secret: str = "change-this-secret"
     app_host: str = "127.0.0.1"
     app_port: int = 8000
     cookies_dir: str = "./cookies"

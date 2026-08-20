@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin
+from app.auth import require_generate_secret
 from app.db import get_db
-from app.schemas import ApiKeyCreateRequest, ApiKeyCreateResponse, ApiKeyOut
+from app.schemas import ApiKeyCreateRequest, ApiKeyCreateResponse, ApiKeyDeleteRequest, ApiKeyOut
 from app.services import api_keys as api_keys_service
 
-router = APIRouter(prefix="/api/admin/keys", tags=["api-keys"], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api/generate/keys", tags=["api-keys"], dependencies=[Depends(require_generate_secret)])
 
 
 @router.post("", response_model=ApiKeyCreateResponse)
@@ -25,17 +25,17 @@ async def list_keys(db: AsyncSession = Depends(get_db)):
     return await api_keys_service.list_api_keys(db)
 
 
-@router.post("/{key_id}/revoke", response_model=ApiKeyOut)
-async def revoke_key(key_id: int, db: AsyncSession = Depends(get_db)):
-    record = await api_keys_service.revoke_api_key(db, key_id)
+@router.post("/revoke", response_model=ApiKeyOut)
+async def revoke_key(payload: ApiKeyDeleteRequest, db: AsyncSession = Depends(get_db)):
+    record = await api_keys_service.revoke_api_key_by_value(db, payload.api_key)
     if not record:
         raise HTTPException(status_code=404, detail="Key not found")
     return record
 
 
-@router.delete("/{key_id}")
-async def delete_key(key_id: int, db: AsyncSession = Depends(get_db)):
-    deleted = await api_keys_service.delete_api_key(db, key_id)
+@router.delete("")
+async def delete_key(payload: ApiKeyDeleteRequest, db: AsyncSession = Depends(get_db)):
+    deleted = await api_keys_service.delete_api_key_by_value(db, payload.api_key)
     if not deleted:
         raise HTTPException(status_code=404, detail="Key not found")
-    return {"deleted": True, "id": key_id}
+    return {"deleted": True, "api_key": payload.api_key}

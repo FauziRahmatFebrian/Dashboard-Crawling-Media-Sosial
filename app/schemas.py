@@ -29,6 +29,10 @@ class ApiKeyCreateResponse(BaseModel):
     created_at: datetime
 
 
+class ApiKeyDeleteRequest(BaseModel):
+    api_key: str
+
+
 class ApiKeyOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -1,23 +1,21 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import models  # noqa: F401  ensures models are registered on Base
 from app.browser_manager import close_browser
 from app.config import settings
-from app.db import Base, engine, get_db
+from app.db import Base, engine
 from app.db_migrate import migrate_existing_columns
 from app.routers import admin_data, admin_panel, keys, scrape, search,scrape_social
-from app.session_auth import get_session_user, require_session_user
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -25,7 +23,6 @@ DOCS_ALLOWED_OPERATIONS = {
     ("/scrape", "POST"),
     ("/search-google", "POST"),
     ("/scrape-social-media", "POST"),
-    ("/api/admin/keys/{key_id}/revoke", "POST"),
 }
 
 
@@ -98,7 +95,7 @@ def _docs_routes():
 
 
 @app.get("/admin/openapi.json", include_in_schema=False)
-async def admin_openapi(_user=Depends(require_session_user)):
+async def admin_openapi():
     return JSONResponse(
         get_openapi(
             title=f"{app.title} API",
@@ -110,14 +107,10 @@ async def admin_openapi(_user=Depends(require_session_user)):
 
 
 @app.get("/admin/docs", include_in_schema=False)
-async def admin_docs(request: Request, db: AsyncSession = Depends(get_db)):
-    if not await get_session_user(request, db):
-        return RedirectResponse("/admin/login", status_code=303)
+async def admin_docs():
     return get_swagger_ui_html(openapi_url="/admin/openapi.json", title=f"{app.title} — API Docs")
 
 
 @app.get("/admin/redoc", include_in_schema=False)
-async def admin_redoc(request: Request, db: AsyncSession = Depends(get_db)):
-    if not await get_session_user(request, db):
-        return RedirectResponse("/admin/login", status_code=303)
+async def admin_redoc():
     return get_redoc_html(openapi_url="/admin/openapi.json", title=f"{app.title} — API Docs")

@@ -31,6 +31,32 @@ async def get_api_key(db: AsyncSession, key_id: int) -> ApiKey | None:
     return result.scalar_one_or_none()
 
 
+async def get_api_key_by_value(db: AsyncSession, raw_key: str) -> ApiKey | None:
+    result = await db.execute(select(ApiKey).where(ApiKey.key_hash == hash_key(raw_key)))
+    return result.scalar_one_or_none()
+
+
+async def delete_api_key_by_value(db: AsyncSession, raw_key: str) -> bool:
+    record = await get_api_key_by_value(db, raw_key)
+    if not record:
+        return False
+    await db.delete(record)
+    await db.commit()
+    return True
+
+
+async def revoke_api_key_by_value(db: AsyncSession, raw_key: str) -> ApiKey | None:
+    record = await get_api_key_by_value(db, raw_key)
+    if not record:
+        return None
+    if record.is_active:
+        record.is_active = False
+        record.revoked_at = datetime.datetime.utcnow()
+        await db.commit()
+        await db.refresh(record)
+    return record
+
+
 async def revoke_api_key(db: AsyncSession, key_id: int) -> ApiKey | None:
     record = await get_api_key(db, key_id)
     if not record:
