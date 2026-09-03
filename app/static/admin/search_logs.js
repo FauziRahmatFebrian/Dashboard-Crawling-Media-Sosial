@@ -37,6 +37,7 @@ $(function () {
           type === "display" ? meta.settings._iDisplayStart + meta.row + 1 : data,
       },
       { data: "query", className: "truncate", render: (v) => `<span class="truncate" title="${escapeHtml(v)}">${escapeHtml(v)}</span>` },
+      { data: "context", render: (v) => (v && v !== "-" ? `<span class="badge badge-muted">${escapeHtml(v)}</span>` : '<span style="color:var(--muted);">-</span>') },
       { data: "status", render: searchStatusBadge },
       { data: "provider", render: providerBadge },
       { data: "duration_seconds", render: (v) => `${(v || 0).toFixed(2)}s` },
@@ -85,6 +86,7 @@ $(function () {
 
     $("#sdStatus").html(searchStatusBadge(d.status));
     $("#sdProvider").html(providerBadge(d.provider));
+    $("#sdContext").text(d.context || "-");
     $("#sdDuration").text(`${(d.duration_seconds || 0).toFixed(2)}s`);
     $("#sdCountry").text(d.country || "-");
     $("#sdLanguage").text(d.language || "-");

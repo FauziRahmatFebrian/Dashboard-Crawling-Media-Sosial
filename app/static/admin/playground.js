@@ -6,7 +6,20 @@ $(function () {
     searchSelect2Ready = true;
     $("#pgCountry").select2({ width: "100%", placeholder: "Select country", dropdownParent: $("#pgSearchFields") });
     $("#pgLanguage").select2({ width: "100%", placeholder: "Select language", dropdownParent: $("#pgSearchFields") });
+    $("#pgContext").select2({ width: "100%", placeholder: "Select context (optional)", allowClear: true, dropdownParent: $("#pgSearchFields") });
   }
+
+  adminFetch("/admin/data/contexts/options").then(async (res) => {
+    if (!res.ok) return;
+    const contexts = await res.json();
+    const select = $("#pgContext");
+    select.empty().append('<option value=""></option>');
+    contexts.forEach((c) => {
+      const opt = $("<option></option>").attr("value", c.name).text(c.name);
+      select.append(opt);
+    });
+    select.trigger("change");
+  });
 
   adminFetch("/admin/data/search-countries").then(async (res) => {
     if (!res.ok) return;
@@ -54,6 +67,8 @@ $(function () {
     const apiKey = $("#pgApiKey").val().trim();
     const provider = $("#pgProvider").val();
     const query = $("#pgQuery").val().trim();
+    const contextVal = $("#pgContext").val();
+    const context = contextVal ? contextVal.trim() : null;
     const country = $("#pgCountry").val();
     const language = $("#pgLanguage").val();
     const num = parseInt($("#pgNum").val(), 10) || 10;
@@ -79,7 +94,7 @@ $(function () {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${apiKey}`,
         },
-        body: JSON.stringify({ query, num, country, language, page, provider }),
+        body: JSON.stringify({ query, context, num, country, language, page, provider }),
       });
       const data = await res.json().catch(() => ({}));
 

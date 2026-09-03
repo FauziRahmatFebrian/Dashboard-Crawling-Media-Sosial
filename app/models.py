@@ -102,11 +102,22 @@ class GoogleSearchToken(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
 
+class SearchContext(Base):
+    __tablename__ = "search_contexts"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(255), unique=True, nullable=False, index=True)
+    description = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+
 class SearchLog(Base):
     __tablename__ = "search_logs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     query = Column(String(1000), nullable=False)
+    context = Column(String(255), nullable=True)
     status = Column(String(20), nullable=False)
     duration_seconds = Column(Float, nullable=False, default=0)
     provider = Column(String(20), nullable=False, default="serper")

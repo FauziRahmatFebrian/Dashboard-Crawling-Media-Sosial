@@ -116,10 +116,63 @@ $(function () {
     });
   }
 
+  async function loadSocialStats() {
+    const from = $("#dateFrom").val();
+    const to = $("#dateTo").val();
+    const res = await adminFetch(`/admin/data/dashboard/social-stats?from=${from}&to=${to}`);
+    if (!res.ok) {
+      showToast("Failed to load social stats", true);
+      return;
+    }
+    const data = await res.json();
+
+    $("#socialStatTotal").text(data.total.toLocaleString("en-US"));
+    $("#socialStatSuccess").text(data.success.toLocaleString("en-US"));
+    $("#socialStatFailure").text(data.failure.toLocaleString("en-US"));
+
+    const categories = data.series.map((r) => r.date);
+    const successes = data.series.map((r) => r.success);
+    const failures = data.series.map((r) => r.failure);
+
+    Highcharts.chart("socialHitsChart", {
+      chart: {
+        type: "area",
+        style: { fontFamily: "inherit" },
+        backgroundColor: "transparent",
+      },
+      title: { text: null },
+      credits: { enabled: false },
+      xAxis: {
+        categories,
+        labels: { style: { fontSize: "11px" } },
+      },
+      yAxis: {
+        title: { text: null },
+        allowDecimals: false,
+        min: 0,
+      },
+      tooltip: { shared: true },
+      legend: { align: "center", verticalAlign: "bottom" },
+      plotOptions: {
+        area: {
+          marker: { radius: 2 },
+          lineWidth: 2,
+          fillOpacity: 0.15,
+        },
+      },
+      series: [
+        { name: "Success", data: successes, color: "#9333ea" },
+        { name: "Failed", data: failures, color: "#dc2626" },
+      ],
+    });
+  }
+
   $("#btnApplyRange").on("click", () => {
     loadStats();
     loadSearchStats();
+    loadSocialStats();
   });
   loadStats();
   loadSearchStats();
+  loadSocialStats();
 });

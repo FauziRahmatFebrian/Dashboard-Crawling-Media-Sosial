@@ -126,4 +126,13 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   }
+
+  document.querySelectorAll(".nav-group-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const group = btn.closest(".nav-group");
+      if (group) {
+        group.classList.toggle("expanded");
+      }
+    });
+  });
 });

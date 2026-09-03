@@ -195,3 +195,13 @@ async def social_logs_page(request: Request, db: AsyncSession = Depends(get_db))
     if not user:
         return RedirectResponse("/admin/login", status_code=303)
     return await render(request, db, "admin/social_logs.html", user=user, active_nav="social_logs")
+
+
+@router.get("/contexts")
+async def contexts_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user = await get_session_user(request, db)
+    if not user:
+        return RedirectResponse("/admin/login", status_code=303)
+    if user.role != "superadmin":
+        return RedirectResponse("/admin/dashboard", status_code=303)
+    return await render(request, db, "admin/contexts.html", user=user, active_nav="contexts")

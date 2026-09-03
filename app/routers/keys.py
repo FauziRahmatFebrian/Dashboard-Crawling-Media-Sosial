@@ -11,7 +11,10 @@ router = APIRouter(prefix="/api/generate/keys", tags=["api-keys"], dependencies=
 
 @router.post("", response_model=ApiKeyCreateResponse)
 async def create_key(payload: ApiKeyCreateRequest, db: AsyncSession = Depends(get_db)):
-    record, raw_key = await api_keys_service.create_api_key(db, payload.label)
+    result = await api_keys_service.create_api_key(db, payload.label, payload.api_key)
+    if not result:
+        raise HTTPException(status_code=400, detail="This api_key value already exists")
+    record, raw_key = result
     return ApiKeyCreateResponse(
         id=record.id,
         label=record.label,

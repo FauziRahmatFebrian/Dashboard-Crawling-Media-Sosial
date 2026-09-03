@@ -9,21 +9,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db import get_db
-from app.models import AdminUser, ApiKey, BlockedIp, GoogleSearchToken, ScrapeLog, SearchLog, SerperToken, SocialMediaCookie , Proxy , ScrapeSocialMediaLog
+from app.models import AdminUser, ApiKey, BlockedIp, GoogleSearchToken, Proxy, ScrapeLog, ScrapeSocialMediaLog, SearchContext, SearchLog, SerperToken, SocialMediaCookie
 from app.services import admin_users as admin_users_service
 from app.services import api_keys as api_keys_service
 from app.services import blocked_ips as blocked_ips_service
 from app.services import google_search_provider
 from app.services import google_tokens as google_tokens_service
+from app.services import proxies as proxy_service
+from app.services import search_contexts as search_contexts_service
 from app.services import search_provider
 from app.services import serper_tokens as serper_tokens_service
 from app.services import settings as settings_service
-from app.services import social_cookies as cookie_service
 from app.services.country_params import COUNTRY_PARAMS, DEFAULT_COUNTRY
-from app.services.language_params import DEFAULT_LANGUAGE, LANGUAGE_PARAMS
 from app.services.datatable import datatable_response, parse_datatable_params
+from app.services.language_params import DEFAULT_LANGUAGE, LANGUAGE_PARAMS
 from app.services.uploads import save_branding_upload
-from app.services import proxies as proxy_service
 from app.session_auth import require_session_user, require_superadmin
 
 router = APIRouter(prefix="/admin/data", tags=["admin-data"], dependencies=[Depends(require_session_user)])
@@ -492,6 +492,63 @@ async def dashboard_search_stats(request: Request, db: AsyncSession = Depends(ge
     return {"total": total, "success": success, "failure": failure, "series": series}
 
 
+@router.get("/dashboard/social-stats")
+async def dashboard_social_stats(request: Request, db: AsyncSession = Depends(get_db)):
+    qp = request.query_params
+    date_to_str = qp.get("to") or datetime.date.today().isoformat()
+    date_from_str = qp.get("from") or (datetime.date.today() - datetime.timedelta(days=13)).isoformat()
+
+    range_end = datetime.date.fromisoformat(date_to_str)
+    range_start = datetime.date.fromisoformat(date_from_str)
+    if range_start > range_end:
+        range_start, range_end = range_end, range_start
+
+    where = (
+        ScrapeSocialMediaLog.created_at >= datetime.datetime.combine(range_start, datetime.time.min),
+        ScrapeSocialMediaLog.created_at <= datetime.datetime.combine(range_end, datetime.time.max),
+    )
+
+    total = (await db.execute(select(func.count()).select_from(ScrapeSocialMediaLog).where(*where))).scalar_one()
+    success = (
+        await db.execute(
+            select(func.count()).select_from(ScrapeSocialMediaLog).where(*where, ScrapeSocialMediaLog.status == "success")
+        )
+    ).scalar_one()
+    failure = (
+        await db.execute(
+            select(func.count())
+            .select_from(ScrapeSocialMediaLog)
+            .where(*where, ScrapeSocialMediaLog.status.in_(["error", "blocked", "rate_limited"]))
+        )
+    ).scalar_one()
+
+    day_col = func.date(ScrapeSocialMediaLog.created_at)
+
+    stmt = (
+        select(
+            day_col.label("day"),
+            func.count(ScrapeSocialMediaLog.id).label("total"),
+            func.sum(case((ScrapeSocialMediaLog.status == "success", 1), else_=0)).label("success"),
+            func.sum(case((ScrapeSocialMediaLog.status != "success", 1), else_=0)).label("failure"),
+        )
+        .where(*where)
+        .group_by(day_col)
+        .order_by(day_col.asc())
+    )
+    rows = (await db.execute(stmt)).all()
+    by_day = {str(r.day): {"total": int(r.total), "success": int(r.success or 0), "failure": int(r.failure or 0)} for r in rows}
+
+    series = []
+    current = range_start
+    while current <= range_end:
+        key = current.isoformat()
+        stats = by_day.get(key, {"total": 0, "success": 0, "failure": 0})
+        series.append({"date": key, **stats})
+        current += datetime.timedelta(days=1)
+
+    return {"total": total, "success": success, "failure": failure, "series": series}
+
+
 @router.get("/search-countries")
 async def search_countries():
     return [
@@ -658,7 +715,7 @@ async def delete_google_token(token_id: int, db: AsyncSession = Depends(get_db),
     return {"ok": True}
 
 
-SEARCH_LOG_SORT_COLUMNS = {0: "id", 1: "query", 2: "status", 3: "provider", 4: "duration_seconds", 5: "country", 7: "source", 8: "ip_address", 10: "created_at"}
+SEARCH_LOG_SORT_COLUMNS = {0: "id", 1: "query", 2: "context", 3: "status", 4: "provider", 5: "duration_seconds", 6: "country", 8: "source", 9: "ip_address", 11: "created_at"}
 
 
 @router.get("/search-logs")
@@ -702,6 +759,7 @@ async def search_logs_datatable(request: Request, db: AsyncSession = Depends(get
         {
             "id": r.id,
             "query": r.query,
+            "context": r.context or "-",
             "status": r.status,
             "provider": r.provider,
             "duration_seconds": r.duration_seconds,
@@ -744,6 +802,7 @@ async def search_log_detail(log_id: int, db: AsyncSession = Depends(get_db)):
     return {
         "id": record.id,
         "query": record.query,
+        "context": record.context,
         "status": record.status,
         "provider": record.provider,
         "duration_seconds": record.duration_seconds,
@@ -1040,3 +1099,119 @@ async def block_ip_from_social_log(log_id: int, db: AsyncSession = Depends(get_d
         raise HTTPException(status_code=404, detail="No IP found on this log")
     await blocked_ips_service.block_ip(db, record.ip_address, reason=f"Blocked from social log #{log_id}")
     return {"ok": True, "ip_address": record.ip_address}
+
+
+# =====================================================================
+# CONTEXTS ENDPOINTS (MASTER DATA)
+# =====================================================================
+
+CONTEXT_SORT_COLUMNS = ["id", "name", "description", "is_active", "created_at"]
+
+
+@router.get("/contexts")
+async def contexts_datatable(
+    request: Request, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)
+):
+    params = parse_datatable_params(request)
+    where = []
+
+    if params["search_value"]:
+        like = f"%{params['search_value']}%"
+        where.append(or_(SearchContext.name.ilike(like), SearchContext.description.ilike(like)))
+
+    records_total = (await db.execute(select(func.count()).select_from(SearchContext))).scalar_one()
+    records_filtered = (
+        await db.execute(select(func.count()).select_from(SearchContext).where(*where))
+    ).scalar_one()
+
+    stmt = select(SearchContext).where(*where)
+    if params["order_col_index"] is not None and params["order_col_index"] < len(CONTEXT_SORT_COLUMNS):
+        col = getattr(SearchContext, CONTEXT_SORT_COLUMNS[params["order_col_index"]])
+        stmt = stmt.order_by(col.desc() if params["order_dir"] == "desc" else col.asc())
+    else:
+        stmt = stmt.order_by(SearchContext.id.desc())
+
+    stmt = stmt.offset(params["start"]).limit(params["length"])
+    rows = (await db.execute(stmt)).scalars().all()
+
+    data = [
+        {
+            "id": r.id,
+            "name": r.name,
+            "description": r.description or "-",
+            "is_active": r.is_active,
+            "created_at": _iso(r.created_at),
+        }
+        for r in rows
+    ]
+    return datatable_response(params["draw"], records_total, records_filtered, data)
+
+
+@router.post("/contexts")
+async def create_new_context(
+    name: str = Form(...),
+    description: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+    _su: AdminUser = Depends(require_superadmin),
+):
+    clean_name = name.strip()
+    if not clean_name:
+        raise HTTPException(status_code=400, detail="Nama context wajib diisi")
+
+    existing = await search_contexts_service.get_context_by_name(db, clean_name)
+    if existing:
+        raise HTTPException(status_code=400, detail="Context dengan nama tersebut sudah ada")
+
+    record = await search_contexts_service.create_context(db, clean_name, description.strip() or None)
+    return {"id": record.id, "name": record.name, "description": record.description, "is_active": record.is_active}
+
+
+@router.post("/contexts/{context_id}")
+async def update_existing_context(
+    context_id: int,
+    name: str = Form(...),
+    description: str = Form(""),
+    is_active: bool = Form(True),
+    db: AsyncSession = Depends(get_db),
+    _su: AdminUser = Depends(require_superadmin),
+):
+    clean_name = name.strip()
+    if not clean_name:
+        raise HTTPException(status_code=400, detail="Nama context wajib diisi")
+
+    existing = await search_contexts_service.get_context_by_name(db, clean_name)
+    if existing and existing.id != context_id:
+        raise HTTPException(status_code=400, detail="Context dengan nama tersebut sudah digunakan")
+
+    record = await search_contexts_service.update_context(
+        db, context_id, clean_name, description.strip() or None, is_active=is_active
+    )
+    if not record:
+        raise HTTPException(status_code=404, detail="Context tidak ditemukan")
+    return {"id": record.id, "name": record.name, "description": record.description, "is_active": record.is_active}
+
+
+@router.post("/contexts/{context_id}/toggle")
+async def toggle_context_status(
+    context_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)
+):
+    record = await search_contexts_service.toggle_context(db, context_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Context tidak ditemukan")
+    return {"ok": True, "is_active": record.is_active}
+
+
+@router.delete("/contexts/{context_id}")
+async def delete_existing_context(
+    context_id: int, db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)
+):
+    success = await search_contexts_service.delete_context(db, context_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Context tidak ditemukan")
+    return {"ok": True}
+
+
+@router.get("/contexts/options")
+async def contexts_options(db: AsyncSession = Depends(get_db)):
+    contexts = await search_contexts_service.list_contexts(db, active_only=True)
+    return [{"id": c.id, "name": c.name, "description": c.description or ""} for c in contexts]

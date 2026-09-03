@@ -71,8 +71,15 @@ MYSQL_COLUMN_MIGRATIONS = {
         ("result_updated_at", "VARCHAR(64) NULL"),
         ("created_at", "DATETIME NULL"),
     ],
+    "search_contexts": [
+        ("name", "VARCHAR(255) NOT NULL DEFAULT ''"),
+        ("description", "TEXT NULL"),
+        ("is_active", "BOOLEAN NOT NULL DEFAULT 1"),
+        ("created_at", "DATETIME NULL"),
+    ],
     "search_logs": [
         ("query", "VARCHAR(1000) NOT NULL DEFAULT ''"),
+        ("context", "VARCHAR(255) NULL"),
         ("status", "VARCHAR(20) NOT NULL DEFAULT ''"),
         ("duration_seconds", "FLOAT NOT NULL DEFAULT 0"),
         ("provider", "VARCHAR(20) NOT NULL DEFAULT 'serper'"),
@@ -196,8 +203,15 @@ POSTGRES_COLUMN_MIGRATIONS = {
         ("result_updated_at", "VARCHAR(64)"),
         ("created_at", "TIMESTAMP"),
     ],
+    "search_contexts": [
+        ("name", "VARCHAR(255) NOT NULL DEFAULT ''"),
+        ("description", "TEXT"),
+        ("is_active", "BOOLEAN NOT NULL DEFAULT TRUE"),
+        ("created_at", "TIMESTAMP"),
+    ],
     "search_logs": [
         ("query", "VARCHAR(1000) NOT NULL DEFAULT ''"),
+        ("context", "VARCHAR(255)"),
         ("status", "VARCHAR(20) NOT NULL DEFAULT ''"),
         ("duration_seconds", "DOUBLE PRECISION NOT NULL DEFAULT 0"),
         ("provider", "VARCHAR(20) NOT NULL DEFAULT 'serper'"),

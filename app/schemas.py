@@ -18,6 +18,7 @@ class ScrapeResponse(BaseModel):
 
 class ApiKeyCreateRequest(BaseModel):
     label: Optional[str] = None
+    api_key: Optional[str] = None
 
 
 class ApiKeyCreateResponse(BaseModel):
@@ -47,6 +48,7 @@ class ApiKeyOut(BaseModel):
 
 class SearchGoogleRequest(BaseModel):
     query: str
+    context: Optional[str] = Field(None, description="Search context or category to narrow down results (e.g., 'covid'). Use '*' or leave empty for a general search without specific context.")
     num: int = 10
     country: str = "id"
     language: str = "en"

@@ -1,0 +1,100 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}Contexts — {{ site.site_name }}{% endblock %}
+{% block page_title %}Master Data Context{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Master Data Context</h1>
+    <p>Kelola daftar context pencarian yang digunakan sebagai kategori atau parameter query pada Google Search.</p>
+  </div>
+</div>
+
+<div class="search-bar-row">
+  <div class="search-bar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <input id="contextsSearch" type="text" placeholder="Cari nama context atau deskripsi..." />
+  </div>
+  <button class="btn btn-primary" id="btnNewContext" type="button">+ Add Context</button>
+</div>
+
+<div class="card">
+  <div class="table-scroll">
+    <table id="contextsTable" class="dt" style="width:100%">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Name</th>
+          <th>Description</th>
+          <th>Status</th>
+          <th>Created At</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal Add Context -->
+<div class="modal-backdrop" id="modalNewContext">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Add New Context</h3>
+      <button class="modal-close" data-close-modal="modalNewContext" type="button">&times;</button>
+    </div>
+    <form id="formNewContext">
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="newContextName">Name <span style="color:var(--danger)">*</span></label>
+          <input id="newContextName" name="name" type="text" required placeholder="e.g. News, Technology, Finance, General" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label for="newContextDesc">Description (Optional)</label>
+          <textarea id="newContextDesc" name="description" rows="3" placeholder="Keterangan singkat tentang context ini..." style="width:100%; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:inherit; font-size:14px; background:var(--card-bg, #fff); color:inherit; box-sizing:border-box;"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" type="button" data-close-modal="modalNewContext">Cancel</button>
+        <button class="btn btn-primary" id="btnSaveContext" type="submit">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Edit Context -->
+<div class="modal-backdrop" id="modalEditContext">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Edit Context</h3>
+      <button class="modal-close" data-close-modal="modalEditContext" type="button">&times;</button>
+    </div>
+    <form id="formEditContext">
+      <input type="hidden" id="editContextId" name="id" />
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="editContextName">Name <span style="color:var(--danger)">*</span></label>
+          <input id="editContextName" name="name" type="text" required placeholder="e.g. News, Technology" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label for="editContextDesc">Description (Optional)</label>
+          <textarea id="editContextDesc" name="description" rows="3" placeholder="Keterangan singkat..." style="width:100%; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:inherit; font-size:14px; background:var(--card-bg, #fff); color:inherit; box-sizing:border-box;"></textarea>
+        </div>
+        <div class="form-group" style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+          <input type="checkbox" id="editContextActive" name="is_active" style="width:18px; height:18px; cursor:pointer;" />
+          <label for="editContextActive" style="cursor:pointer; margin-bottom:0;">Active</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" type="button" data-close-modal="modalEditContext">Cancel</button>
+        <button class="btn btn-primary" id="btnUpdateContext" type="submit">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ static_asset('admin/contexts.js') }}"></script>
+{% endblock %}

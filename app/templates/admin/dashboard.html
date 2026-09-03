@@ -66,6 +66,31 @@
   </div>
   <div id="searchHitsChart" style="height:320px;"></div>
 </div>
+
+<div class="stat-grid" style="margin-top:24px;">
+  <div class="stat-card">
+    <div class="stat-label">Total Social Scrapes</div>
+    <div class="stat-value" id="socialStatTotal">-</div>
+  </div>
+  <div class="stat-card stat-success">
+    <div class="stat-label">Success</div>
+    <div class="stat-value" id="socialStatSuccess">-</div>
+  </div>
+  <div class="stat-card stat-danger">
+    <div class="stat-label">Failed</div>
+    <div class="stat-value" id="socialStatFailure">-</div>
+  </div>
+</div>
+
+<div class="card chart-card">
+  <div class="table-toolbar" style="margin-bottom: 16px;">
+    <div>
+      <h3 style="margin:0 0 2px; font-size:15px;">Scrape Social Media Hits Chart</h3>
+      <p style="margin:0; font-size:12.5px; color:var(--muted);">Number of /scrape-social-media calls per day</p>
+    </div>
+  </div>
+  <div id="socialHitsChart" style="height:320px;"></div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
