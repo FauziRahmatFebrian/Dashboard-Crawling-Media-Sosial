@@ -164,10 +164,17 @@ def scrape_facebook_profile_sync(target_url: str, cookie_file: str, proxies: lis
                 page = context.new_page()
 
                 def route_intercept(route):
-                    if route.request.resource_type in ["image", "media", "font", "stylesheet"]:
-                        route.abort()
+                    # Jika tipe posts, jangan abort stylesheet atau image agar layout feed dan thumbnail termuat wajar
+                    if tipe in ["posts", "posting", "post"]:
+                        if route.request.resource_type in ["media", "font"]:
+                            route.abort()
+                        else:
+                            route.continue_()
                     else:
-                        route.continue_()
+                        if route.request.resource_type in ["image", "media", "font", "stylesheet"]:
+                            route.abort()
+                        else:
+                            route.continue_()
                 page.route("**/*", route_intercept)
 
                 try:
@@ -204,6 +211,247 @@ def scrape_facebook_profile_sync(target_url: str, cookie_file: str, proxies: lis
 
                         browser.close()
                         return profile_data, None
+
+                    # ===== POSTS / POSTING =====
+                    elif tipe in ["posts", "posting", "post"]:
+                        page.goto(base_profile_url, wait_until="domcontentloaded", timeout=25000)
+                        time.sleep(2)
+
+                        if "login" in page.url:
+                            browser.close()
+                            return None, "blocked_or_invalid_cookie"
+
+                        # Dismiss popups/modal if any
+                        try:
+                            page.keyboard.press("Escape")
+                            close_btn = page.query_selector('div[aria-label="Tutup"], div[aria-label="Close"]')
+                            if close_btn:
+                                close_btn.click()
+                        except Exception:
+                            pass
+
+                        # Extract structured posts during scrolling (incremental collection to handle DOM virtualization)
+                        posts_data = []
+                        seen_items = set()
+
+                        def extract_batch():
+                            try:
+                                return page.evaluate('''() => {
+                                    const results = [];
+                                    const msgEls = document.querySelectorAll('div[data-ad-preview="message"], div[data-ad-comet-preview="message"], [data-ad-rendering-role="story_message"]');
+
+                                    function resolveSvgText(elem) {
+                                        if (!elem) return null;
+                                        const uses = elem.querySelectorAll('use');
+                                        for (const use of uses) {
+                                            let href = use.getAttribute('xlink:href') || use.getAttribute('href');
+                                            if (href && href.startsWith('#')) {
+                                                let target = document.getElementById(href.slice(1));
+                                                let depth = 0;
+                                                while (target && target.tagName.toLowerCase() !== 'text' && depth < 10) {
+                                                    const nestedUse = target.querySelector('use');
+                                                    if (nestedUse) {
+                                                        const nHref = nestedUse.getAttribute('xlink:href') || nestedUse.getAttribute('href');
+                                                        if (nHref && nHref.startsWith('#')) {
+                                                            target = document.getElementById(nHref.slice(1));
+                                                        } else {
+                                                            break;
+                                                        }
+                                                    } else {
+                                                        break;
+                                                    }
+                                                    depth++;
+                                                }
+                                                if (target && target.tagName.toLowerCase() === 'text') {
+                                                    return (target.textContent || '').trim();
+                                                }
+                                            }
+                                        }
+                                        return null;
+                                    }
+
+                                    msgEls.forEach(msgEl => {
+                                        // Find container card
+                                        let card = msgEl;
+                                        for (let i = 0; i < 6; i++) {
+                                            if (card.parentElement) card = card.parentElement;
+                                        }
+
+                                        // 1. Author
+                                        let author = null;
+                                        const authorLinks = card.querySelectorAll('a[role="link"], a[href*="facebook.com/"]');
+                                        for (const a of authorLinks) {
+                                            const txt = (a.innerText || '').trim();
+                                            const aria = a.getAttribute('aria-label');
+                                            if (txt && !txt.startsWith('#') && txt !== 'Lihat terjemahan' && !a.getAttribute('rel')) {
+                                                author = txt;
+                                                break;
+                                            } else if (aria && !a.getAttribute('rel')) {
+                                                author = aria;
+                                                break;
+                                            }
+                                        }
+
+                                        // 2. Clean post text
+                                        let text = (msgEl.innerText || '').trim();
+                                        text = text.replace(/\\s*(Tampilkan lebih sedikit|See less)\\s*$/i, '').trim();
+
+                                        // 3. Post Time
+                                        let postTime = resolveSvgText(card);
+                                        if (!postTime) {
+                                            const links = Array.from(card.querySelectorAll('a[role="link"], a[href]'));
+                                            for (const a of links) {
+                                                const t = (a.innerText || '').trim();
+                                                if (author && t.toLowerCase() === author.toLowerCase()) continue;
+                                                if (t.toLowerCase().includes('terjemahan') || t.toLowerCase().includes('translation')) continue;
+                                                if (/(?:hari|jam|mnt|detik|hr|min|sec|d|h|m|s|kemarin|yesterday|[0-9]{1,2}\\s+[A-Za-z]+|\\b[0-9]{1,2}\\s+(?:Jan|Feb|Mar|Apr|Mei|May|Jun|Jul|Ags|Agu|Aug|Sep|Okt|Oct|Nov|Des|Dec)\\b)/i.test(t) && t.length < 35) {
+                                                    postTime = t;
+                                                    break;
+                                                }
+                                            }
+                                        }
+
+                                        // 4. Permalink
+                                        let permalink = null;
+                                        const timeA = card.querySelector('a:has(span > svg > use)');
+                                        if (timeA && timeA.href) {
+                                            let h = timeA.href;
+                                            if (h.startsWith('?') || h.includes('#?')) {
+                                                h = 'https://www.facebook.com/' + (h.startsWith('?') ? h : h.slice(h.indexOf('?')));
+                                            }
+                                            permalink = h;
+                                        }
+                                        if (!permalink) {
+                                            const allA = card.querySelectorAll('a[href]');
+                                            for (const a of allA) {
+                                                const href = a.href || '';
+                                                if (href.includes('/posts/') || href.includes('/reel/') || href.includes('/videos/') || href.includes('permalink.php') || href.includes('/story.php') || href.includes('/photo')) {
+                                                    permalink = href.split('?')[0];
+                                                    break;
+                                                }
+                                            }
+                                        }
+
+                                        // 5. Reactions, Comments, Shares
+                                        let reactions = null;
+                                        const likeBtn = card.querySelector('div[aria-label="Suka"], div[aria-label="Like"]');
+                                        if (likeBtn) {
+                                            const lText = (likeBtn.innerText || '').trim();
+                                            if (lText) reactions = lText;
+                                        }
+
+                                        let shares = null;
+                                        const shareBtn = card.querySelector('div[aria-label*="Kirim ini ke teman"], div[aria-label*="bagikan" i], div[aria-label*="share" i]');
+                                        if (shareBtn) {
+                                            const sText = (shareBtn.innerText || '').trim();
+                                            if (sText) shares = sText;
+                                        }
+
+                                        let comments = null;
+                                        const commBtn = card.querySelector('div[aria-label*="komentari" i], div[aria-label*="comment" i]');
+                                        if (commBtn) {
+                                            const cText = (commBtn.innerText || '').trim();
+                                            if (cText) comments = cText;
+                                        }
+                                        if (!comments) {
+                                            const cardText = card.innerText || '';
+                                            const mComm = cardText.match(/([0-9.,]+[KMB]?)\\s+(?:komentar|comments?)/i);
+                                            if (mComm) comments = mComm[1];
+                                        }
+
+                                        // 6. Media
+                                        const hasVideo = !!card.querySelector('video, div[aria-label*="video" i]');
+                                        const images = [];
+                                        card.querySelectorAll('img').forEach(img => {
+                                            const src = img.src || '';
+                                            if (src && !src.includes('rsrc.php') && !src.includes('emoji.php') && !src.includes('static.xx') && img.width > 100) {
+                                                images.push(src);
+                                            }
+                                        });
+
+                                        if (text || images.length > 0 || hasVideo) {
+                                            results.push({
+                                                author,
+                                                time: postTime,
+                                                text,
+                                                reactions,
+                                                comments,
+                                                shares,
+                                                has_video: hasVideo,
+                                                images,
+                                                permalink: permalink ? permalink.split('?')[0] : null
+                                            });
+                                        }
+                                    });
+
+                                    return results;
+                                }''')
+                            except Exception:
+                                return []
+
+                        # Expand 'Lihat selengkapnya' helper
+                        def expand_see_more():
+                            try:
+                                page.evaluate('''() => {
+                                    const buttons = Array.from(document.querySelectorAll('div[role="button"]'));
+                                    buttons.forEach(b => {
+                                        const txt = (b.innerText || '').trim().toLowerCase();
+                                        if (txt === 'lihat selengkapnya' || txt === 'see more') {
+                                            try { b.click(); } catch(e) {}
+                                        }
+                                    });
+                                }''')
+                            except Exception:
+                                pass
+
+                        # Initial harvest
+                        expand_see_more()
+                        for p_item in extract_batch():
+                            key = p_item.get("text")[:60] if p_item.get("text") else p_item.get("permalink")
+                            if key and key not in seen_items:
+                                seen_items.add(key)
+                                posts_data.append(p_item)
+
+                        # Progressive scroll and continuous harvest
+                        max_scrolls = min(max(limit_count * 3, 10), 40)
+                        no_new_rounds = 0
+                        for s in range(max_scrolls):
+                            if len(posts_data) >= limit_count:
+                                break
+
+                            page.evaluate("window.scrollBy(0, 1000)")
+                            time.sleep(1.2)
+                            expand_see_more()
+
+                            before_len = len(posts_data)
+                            for p_item in extract_batch():
+                                key = p_item.get("text")[:60] if p_item.get("text") else p_item.get("permalink")
+                                if key and key not in seen_items:
+                                    seen_items.add(key)
+                                    posts_data.append(p_item)
+
+                            if len(posts_data) == before_len:
+                                no_new_rounds += 1
+                                if no_new_rounds >= 5:
+                                    # Fallback kick scroll down
+                                    page.keyboard.press("PageDown")
+                                    time.sleep(1.5)
+                            else:
+                                no_new_rounds = 0
+
+                        posts_data = posts_data[:limit_count]
+
+                        result_data = {
+                            "url": base_profile_url,
+                            "platform": "facebook",
+                            "type": "posts",
+                            "limit_requested": limit_count,
+                            "total_scraped": len(posts_data),
+                            "posts": posts_data
+                        }
+
+                        browser.close()
+                        return result_data, None
 
                     # ===== FRIEND =====
                     elif tipe == "friend":
@@ -286,7 +534,8 @@ def scrape_facebook_profile_sync(target_url: str, cookie_file: str, proxies: lis
             return None, f"Playwright Crash (Has 'playwright install' been run?): {str(crash_err)}"
 
     profile_data, error = run_attempt(use_proxy=False)
-    if profile_data is None and error == "blocked_or_invalid_cookie" and proxies:
+    if profile_data is None and proxies:
+        print("[Facebook Scraper] Direct request failed, retrying with proxy fallback...")
         profile_data, error = run_attempt(use_proxy=True)
 
     if profile_data is None:

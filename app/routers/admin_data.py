@@ -20,6 +20,7 @@ from app.services import search_contexts as search_contexts_service
 from app.services import search_provider
 from app.services import serper_tokens as serper_tokens_service
 from app.services import settings as settings_service
+from app.services import social_cookies as cookie_service
 from app.services.country_params import COUNTRY_PARAMS, DEFAULT_COUNTRY
 from app.services.datatable import datatable_response, parse_datatable_params
 from app.services.language_params import DEFAULT_LANGUAGE, LANGUAGE_PARAMS
@@ -35,7 +36,7 @@ def _iso(value: datetime.datetime | None) -> str | None:
     return value.isoformat() + ("Z" if value.tzinfo is None else "")
 
 
-KEY_SORT_COLUMNS = ["id", "label", "prefix", "is_active", "created_at", "last_used_at"]
+KEY_SORT_COLUMNS = ["id", "label", "prefix", "context", "is_active", "created_at", "last_used_at"]
 
 
 @router.get("/keys")
@@ -45,7 +46,7 @@ async def keys_datatable(request: Request, db: AsyncSession = Depends(get_db), _
 
     if params["search_value"]:
         like = f"%{params['search_value']}%"
-        where.append(or_(ApiKey.label.ilike(like), ApiKey.prefix.ilike(like)))
+        where.append(or_(ApiKey.label.ilike(like), ApiKey.prefix.ilike(like), ApiKey.context.ilike(like)))
 
     records_total = (await db.execute(select(func.count()).select_from(ApiKey))).scalar_one()
     records_filtered = (
@@ -67,6 +68,7 @@ async def keys_datatable(request: Request, db: AsyncSession = Depends(get_db), _
             "id": r.id,
             "label": r.label or "-",
             "prefix": r.prefix,
+            "context": r.context or "-",
             "is_active": r.is_active,
             "created_at": _iso(r.created_at),
             "last_used_at": _iso(r.last_used_at),
@@ -78,9 +80,9 @@ async def keys_datatable(request: Request, db: AsyncSession = Depends(get_db), _
 
 
 @router.post("/keys")
-async def create_key(label: str = Form(""), db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
-    record, raw_key = await api_keys_service.create_api_key(db, label.strip() or None)
-    return {"id": record.id, "label": record.label, "api_key": raw_key}
+async def create_key(label: str = Form(""), context: str = Form(""), db: AsyncSession = Depends(get_db), _su: AdminUser = Depends(require_superadmin)):
+    record, raw_key = await api_keys_service.create_api_key(db, label.strip() or None, context=context.strip() or None)
+    return {"id": record.id, "label": record.label, "context": record.context, "api_key": raw_key}
 
 
 @router.post("/keys/{key_id}/revoke")
@@ -297,6 +299,7 @@ async def block_ip_from_log(log_id: int, db: AsyncSession = Depends(get_db)):
 async def update_site_settings(
     site_name: str = Form(""),
     scrape_rate_limit_per_minute: int = Form(30),
+    default_search_provider: str = Form("serper"),
     logo: UploadFile | None = File(None),
     favicon: UploadFile | None = File(None),
     db: AsyncSession = Depends(get_db),
@@ -319,12 +322,14 @@ async def update_site_settings(
         logo_path=logo_path,
         favicon_path=favicon_path,
         scrape_rate_limit_per_minute=scrape_rate_limit_per_minute,
+        default_search_provider=default_search_provider,
     )
     return {
         "site_name": record.site_name,
         "logo_path": record.logo_path,
         "favicon_path": record.favicon_path,
         "scrape_rate_limit_per_minute": record.scrape_rate_limit_per_minute,
+        "default_search_provider": record.default_search_provider,
     }
 
 

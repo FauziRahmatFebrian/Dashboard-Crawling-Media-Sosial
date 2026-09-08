@@ -65,7 +65,6 @@ $(function () {
 
   $("#btnPgSearch").on("click", async () => {
     const apiKey = $("#pgApiKey").val().trim();
-    const provider = $("#pgProvider").val();
     const query = $("#pgQuery").val().trim();
     const contextVal = $("#pgContext").val();
     const context = contextVal ? contextVal.trim() : null;
@@ -87,6 +86,9 @@ $(function () {
     $("#pgStatus").text("Searching...").css("color", "var(--muted)");
     $("#pgSearchResultCard").hide();
 
+    const searchPayload = { query, num, country, language, page };
+    if (context) searchPayload.context = context;
+
     try {
       const res = await fetch("/search-google", {
         method: "POST",
@@ -94,7 +96,7 @@ $(function () {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${apiKey}`,
         },
-        body: JSON.stringify({ query, context, num, country, language, page, provider }),
+        body: JSON.stringify(searchPayload),
       });
       const data = await res.json().catch(() => ({}));
 
@@ -193,6 +195,7 @@ $(function () {
     if (platform === "facebook") {
         placeholderTxt = "e.g. jeand.dev atau https://facebook.com/jeand.dev";
         tipeSelect.append('<option value="profile" selected>Profile</option>');
+        tipeSelect.append('<option value="posts">Posts / Posting</option>');
         tipeSelect.append('<option value="friend">Friend</option>');
     } 
     else if (platform === "instagram") {
@@ -210,12 +213,22 @@ $(function () {
         tipeSelect.append('<option value="posts">Posts</option>');
     }
     else if (platform === "linkedin") {
-        placeholderTxt = "e.g. william-gates atau https://linkedin.com/in/william-gates";
+        placeholderTxt = "e.g. williamhgates atau https://linkedin.com/in/williamhgates/recent-activity/all/";
         tipeSelect.append('<option value="profile" selected>Profile</option>');
+        tipeSelect.append('<option value="posting">Posting (All Activity)</option>');
+        tipeSelect.append('<option value="komentar">Komentar (Comments)</option>');
+        tipeSelect.append('<option value="video">Video</option>');
+        tipeSelect.append('<option value="gambar">Gambar (Images)</option>');
+        tipeSelect.append('<option value="article">Article</option>');
+        tipeSelect.append('<option value="newslater">Newsletter</option>');
+        tipeSelect.append('<option value="dokument">Dokumen (Documents)</option>');
+        tipeSelect.append('<option value="reaction">Reaction</option>');
     } 
     else if (platform === "tiktok") {
-        placeholderTxt = "e.g. @khaby.lame atau https://tiktok.com/@khaby.lame";
+        placeholderTxt = "e.g. prabowo atau https://www.tiktok.com/@scout2015/video/6718335390845095173";
         tipeSelect.append('<option value="profile" selected>Profile</option>');
+        tipeSelect.append('<option value="posts">Posts / Posting</option>');
+        tipeSelect.append('<option value="post_detail">Post Detail (Video URL)</option>');
     }
     
     $("#pgSocialUsername").attr("placeholder", placeholderTxt);
@@ -224,7 +237,7 @@ $(function () {
 
   $("#pgSocialTipe").on("change", () => {
     const val = $("#pgSocialTipe").val();
-    if (["friend", "following", "followers","posts"].includes(val)) {
+    if (val && !["profile", "post_detail", "detail"].includes(val)) {
       $("#pgSocialLimitGroup").show();
     } else {
       $("#pgSocialLimitGroup").hide();

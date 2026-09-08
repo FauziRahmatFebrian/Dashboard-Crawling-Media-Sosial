@@ -5,6 +5,7 @@ $(function () {
     const formData = new FormData();
     formData.append("site_name", $("#siteName").val());
     formData.append("scrape_rate_limit_per_minute", $("#scrapeRateLimit").val());
+    formData.append("default_search_provider", $("#defaultSearchProvider").val());
 
     const logoFile = $("#logoFile")[0].files[0];
     const faviconFile = $("#faviconFile")[0].files[0];

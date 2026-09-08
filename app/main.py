@@ -94,16 +94,32 @@ def _docs_routes():
     ]
 
 
+def get_custom_openapi():
+    schema = get_openapi(
+        title=f"{app.title} API",
+        version=app.version,
+        description="Cara pakai endpoint /scrape, /search-google, dan revoke API key.",
+        routes=_docs_routes(),
+    )
+    # Sembunyikan param provider dan context dari dokumentasi API /search-google (hanya internal)
+    components = schema.get("components", {})
+    schemas = components.get("schemas", {})
+    if "SearchGoogleRequest" in schemas:
+        props = schemas["SearchGoogleRequest"].get("properties", {})
+        props.pop("provider", None)
+        props.pop("context", None)
+        req = schemas["SearchGoogleRequest"].get("required", [])
+        if isinstance(req, list):
+            if "provider" in req:
+                req.remove("provider")
+            if "context" in req:
+                req.remove("context")
+    return schema
+
+
 @app.get("/admin/openapi.json", include_in_schema=False)
 async def admin_openapi():
-    return JSONResponse(
-        get_openapi(
-            title=f"{app.title} API",
-            version=app.version,
-            description="Cara pakai endpoint /scrape, /search-google, dan revoke API key.",
-            routes=_docs_routes(),
-        )
-    )
+    return JSONResponse(get_custom_openapi())
 
 
 @app.get("/admin/docs", include_in_schema=False)

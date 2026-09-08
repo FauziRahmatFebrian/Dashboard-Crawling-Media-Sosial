@@ -19,6 +19,8 @@ from app.services.rate_limiter import check_rate_limit
 from app.extractor.social_facebook import scrape_facebook_profile_sync
 from app.extractor.social_x import scrape_x_profile_sync 
 from app.extractor.social_instagram import scrape_instagram_profile_sync 
+from app.extractor.social_linkedin import scrape_linkedin_profile_sync 
+from app.extractor.social_tiktok import scrape_tiktok_profile_sync 
 
 router = APIRouter(tags=["scrape-social-media"])
 
@@ -73,17 +75,35 @@ async def scrape_social_media(
             await _log_social(db, platform=platform, tipe=tipe, username=username, status="rate_limited", duration=0, ip=ip, api_key_id=api_key.id, error_message="Rate limit exceeded")
             raise HTTPException(status_code=429, detail="Too many requests. Rate limit exceeded.")
 
-        if platform not in ["facebook", "x", "instagram"]:
+        if platform not in ["facebook", "x", "instagram", "linkedin", "tiktok"]:
             raise HTTPException(status_code=400, detail=f"Scraping for platform '{platform}' is not supported yet. (Coming soon)")
 
-        if platform == "facebook" and tipe not in ["profile", "friend"]:
-            raise HTTPException(status_code=400, detail="Facebook only supports 'profile' and 'friend'.")
+        if platform == "facebook" and tipe not in ["profile", "friend", "posts", "posting", "post"]:
+            raise HTTPException(status_code=400, detail="Facebook only supports 'profile', 'friend', and 'posts'.")
         if platform == "x" and tipe not in ["profile", "following", "followers", "posts"]:
             raise HTTPException(status_code=400, detail="X (Twitter) only supports 'profile', 'following', 'followers', and 'posts'.")
         if platform == "instagram" and tipe not in ["profile", "following", "followers", "posts"]:
             raise HTTPException(status_code=400, detail="Instagram currently only supports 'profile', 'following', 'followers', and 'posts'.")
+        if platform == "tiktok" and tipe not in ["profile", "posts", "posting", "post", "post_detail", "detail"]:
+            raise HTTPException(status_code=400, detail="TikTok supports 'profile', 'posts', and 'post_detail'.")
+        linkedin_supported_types = [
+            "profile",
+            "posting", "posts", "activity", "all",
+            "komentar", "comments", "comment",
+            "video", "videos",
+            "gambar", "images", "image", "photos",
+            "article", "articles", "artikel",
+            "newslater", "newsletter", "newsletters",
+            "dokument", "documents", "document", "dokumen",
+            "reaction", "reactions", "reaksi",
+        ]
+        if platform == "linkedin" and tipe not in linkedin_supported_types:
+            raise HTTPException(
+                status_code=400,
+                detail=f"LinkedIn tipe '{tipe}' is not supported. Supported: profile, posting, komentar, video, gambar, article, newslater, dokument, reaction."
+            )
 
-        if tipe in ["friend", "following", "followers", "posts"] and not limit_count:
+        if (tipe in ["friend", "following", "followers", "posts", "activity", "posting"] or (platform == "linkedin" and tipe != "profile")) and not limit_count:
             limit_count = 50
 
         if username.startswith("http"):
@@ -96,16 +116,20 @@ async def scrape_social_media(
                 target_url = f"https://x.com/{username_clean}"
             elif platform == "instagram":
                 target_url = f"https://www.instagram.com/{username_clean}/"
+            elif platform == "linkedin":
+                if username_clean.startswith("in/") or username_clean.startswith("company/"):
+                    target_url = f"https://www.linkedin.com/{username_clean}"
+                else:
+                    target_url = f"https://www.linkedin.com/in/{username_clean}"
+            elif platform == "tiktok":
+                target_url = f"https://www.tiktok.com/@{username_clean}"
 
         cookie_record = (await db.execute(select(SocialMediaCookie).where(
             SocialMediaCookie.tipe.ilike(f"%{platform}%"), 
             SocialMediaCookie.status == "active"
         ).order_by(SocialMediaCookie.id.desc()))).scalars().first()
         
-        if not cookie_record:
-            raise HTTPException(status_code=400, detail=f"No active {platform} cookie found in the system. Please upload one via the admin panel.")
-        
-        cookie_file_path = str(ROOT_DIR / cookie_record.file_path)
+        cookie_file_path = str(ROOT_DIR / cookie_record.file_path) if cookie_record else ""
 
         proxy_records = (await db.execute(select(Proxy).where(Proxy.status == "active"))).scalars().all()
         proxies = []
@@ -134,10 +158,18 @@ async def scrape_social_media(
             profile_data, error = await loop.run_in_executor(
                 None, scrape_instagram_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
             )
+        elif platform == "linkedin":
+            profile_data, error = await loop.run_in_executor(
+                None, scrape_linkedin_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
+            )
+        elif platform == "tiktok":
+            profile_data, error = await loop.run_in_executor(
+                None, scrape_tiktok_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
+            )
 
         duration = round(time.perf_counter() - started, 3)
 
-        if error == "blocked_or_invalid_cookie":
+        if error == "blocked_or_invalid_cookie" and cookie_record:
             cookie_record.status = "expired"
             cookie_record.last_response = "Redirected to login page. Cookie is likely expired or blocked."
             await db.commit()

@@ -10,7 +10,7 @@ async def get_settings(db: AsyncSession) -> SiteSetting:
     result = await db.execute(select(SiteSetting).limit(1))
     record = result.scalar_one_or_none()
     if not record:
-        record = SiteSetting(site_name=DEFAULT_SITE_NAME)
+        record = SiteSetting(site_name=DEFAULT_SITE_NAME, default_search_provider="serper")
         db.add(record)
         await db.commit()
         await db.refresh(record)
@@ -23,6 +23,7 @@ async def update_settings(
     logo_path: str | None = None,
     favicon_path: str | None = None,
     scrape_rate_limit_per_minute: int | None = None,
+    default_search_provider: str | None = None,
 ) -> SiteSetting:
     record = await get_settings(db)
     if site_name is not None and site_name.strip():
@@ -33,6 +34,10 @@ async def update_settings(
         record.favicon_path = favicon_path
     if scrape_rate_limit_per_minute is not None:
         record.scrape_rate_limit_per_minute = max(1, scrape_rate_limit_per_minute)
+    if default_search_provider is not None and default_search_provider.strip():
+        val = default_search_provider.strip().lower()
+        if val in ("serper", "google"):
+            record.default_search_provider = val
     await db.commit()
     await db.refresh(record)
     return record

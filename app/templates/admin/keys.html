@@ -27,6 +27,7 @@
           <th>ID</th>
           <th>Label</th>
           <th>Prefix</th>
+          <th>Context</th>
           <th>Status</th>
           <th>Created</th>
           <th>Last Used</th>
@@ -49,6 +50,11 @@
         <div class="form-group">
           <label for="newKeyLabel">Label (optional)</label>
           <input id="newKeyLabel" name="label" type="text" placeholder="e.g. postman-test" />
+        </div>
+        <div class="form-group">
+          <label for="newKeyContext">Context (optional)</label>
+          <input id="newKeyContext" name="context" type="text" placeholder="e.g. covid, teknologi, etc." />
+          <div class="form-hint">Default search context when using this API key.</div>
         </div>
         <div id="rawKeyWrap" style="display:none;">
           <div class="form-hint">Save this key now — it won't be shown again.</div>

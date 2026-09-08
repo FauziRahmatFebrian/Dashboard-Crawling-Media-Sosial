@@ -5,11 +5,15 @@ $(function () {
     searching: true,
     dom: '<"table-scroll"t><"dt-footer"lip>',
     ajax: { url: "/admin/data/keys", dataSrc: "data" },
-    order: [[4, "desc"]],
+    order: [[5, "desc"]],
     columns: [
       { data: "id", width: "56px" },
       { data: "label" },
       { data: "prefix", className: "mono" },
+      {
+        data: "context",
+        render: (v) => (v && v !== "-") ? `<span class="badge badge-info">${escapeHtml(v)}</span>` : '<span class="badge badge-muted">-</span>',
+      },
       {
         data: "is_active",
         render: (v) =>
@@ -38,6 +42,7 @@ $(function () {
 
   $("#btnNewKey").on("click", () => {
     $("#newKeyLabel").val("");
+    $("#newKeyContext").val("");
     $("#rawKeyWrap").hide();
     $("#btnGenerate").prop("disabled", false).text("Generate");
     openModal("modalNewKey");
@@ -46,9 +51,10 @@ $(function () {
   $("#formNewKey").on("submit", async (e) => {
     e.preventDefault();
     const label = $("#newKeyLabel").val();
+    const context = $("#newKeyContext").val();
     const res = await adminFetch("/admin/data/keys", {
       method: "POST",
-      body: new URLSearchParams({ label }),
+      body: new URLSearchParams({ label, context }),
     });
     if (!res.ok) {
       showToast("Failed to create API key", true);

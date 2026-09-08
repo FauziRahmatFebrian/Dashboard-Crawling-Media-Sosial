@@ -8,7 +8,7 @@ from app.auth import hash_key
 from app.models import ApiKey
 
 
-async def create_api_key(db: AsyncSession, label: str | None, api_key: str | None = None) -> tuple[ApiKey, str] | None:
+async def create_api_key(db: AsyncSession, label: str | None, api_key: str | None = None, context: str | None = None) -> tuple[ApiKey, str] | None:
     raw_key = api_key.strip() if api_key and api_key.strip() else f"sk_{secrets.token_urlsafe(32)}"
 
     if await get_api_key_by_value(db, raw_key):
@@ -18,6 +18,7 @@ async def create_api_key(db: AsyncSession, label: str | None, api_key: str | Non
         label=label,
         key_hash=hash_key(raw_key),
         prefix=raw_key[:10],
+        context=context.strip() if context and context.strip() else None,
     )
     db.add(record)
     await db.commit()

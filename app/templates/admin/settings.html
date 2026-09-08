@@ -46,6 +46,15 @@
       <div class="form-hint">Maximum /scrape calls per API key per minute (also applies to Playground, since it calls /scrape directly). Requests over the limit are rejected (429).</div>
     </div>
 
+    <div class="form-group">
+      <label for="defaultSearchProvider">Default Search Provider</label>
+      <select id="defaultSearchProvider">
+        <option value="serper" {% if site.default_search_provider == 'serper' %}selected{% endif %}>Serper (serper.dev)</option>
+        <option value="google" {% if site.default_search_provider == 'google' %}selected{% endif %}>Google Search API</option>
+      </select>
+      <div class="form-hint">Default search provider used by the /search-google endpoint and Playground when no provider is explicitly specified.</div>
+    </div>
+
     <button class="btn btn-primary" type="submit">Save Changes</button>
   </form>
 </div>

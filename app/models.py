@@ -14,6 +14,7 @@ class ApiKey(Base):
     label = Column(String(255), nullable=True)
     key_hash = Column(String(64), unique=True, nullable=False, index=True)
     prefix = Column(String(16), nullable=False)
+    context = Column(String(255), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
     revoked_at = Column(DateTime, nullable=True)
@@ -63,6 +64,7 @@ class SiteSetting(Base):
     favicon_path = Column(String(500), nullable=True)
     scrape_rate_limit_per_minute = Column(Integer, nullable=False, default=30)
     playground_rate_limit_per_minute = Column(Integer, nullable=False, default=10)
+    default_search_provider = Column(String(20), nullable=False, default="serper")
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
 
 

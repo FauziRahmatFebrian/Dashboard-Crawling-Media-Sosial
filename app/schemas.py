@@ -19,6 +19,7 @@ class ScrapeResponse(BaseModel):
 class ApiKeyCreateRequest(BaseModel):
     label: Optional[str] = None
     api_key: Optional[str] = None
+    context: Optional[str] = None
 
 
 class ApiKeyCreateResponse(BaseModel):
@@ -27,6 +28,7 @@ class ApiKeyCreateResponse(BaseModel):
     id: int
     label: Optional[str] = None
     api_key: str
+    context: Optional[str] = None
     created_at: datetime
 
 
@@ -40,6 +42,7 @@ class ApiKeyOut(BaseModel):
     id: int
     label: Optional[str] = None
     prefix: str
+    context: Optional[str] = None
     is_active: bool
     created_at: datetime
     revoked_at: Optional[datetime] = None
@@ -48,12 +51,12 @@ class ApiKeyOut(BaseModel):
 
 class SearchGoogleRequest(BaseModel):
     query: str
-    context: Optional[str] = Field(None, description="Search context or category to narrow down results (e.g., 'covid'). Use '*' or leave empty for a general search without specific context.")
+    context: Optional[str] = None
     num: int = 10
     country: str = "id"
     language: str = "en"
     page: int = 1
-    provider: str = Field("serper", description="Which search provider to use: 'google' or 'serper'")
+    provider: Optional[str] = None
 
 
 class SearchResultItem(BaseModel):

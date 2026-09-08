@@ -524,7 +524,8 @@ def scrape_instagram_profile_sync(target_url: str, cookie_file: str, proxies: li
 
     profile_data, error = run_attempt(use_proxy=False)
     
-    if profile_data is None and error == "blocked_or_invalid_cookie" and proxies:
+    if profile_data is None and proxies:
+        print("[Instagram Scraper] Direct request failed, retrying with proxy fallback...")
         profile_data, error = run_attempt(use_proxy=True)
 
     if profile_data is None:

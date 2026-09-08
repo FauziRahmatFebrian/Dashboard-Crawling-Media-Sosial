@@ -10,6 +10,7 @@ MYSQL_COLUMN_MIGRATIONS = {
         ("label", "VARCHAR(255) NULL"),
         ("key_hash", "VARCHAR(64) NOT NULL DEFAULT ''"),
         ("prefix", "VARCHAR(16) NOT NULL DEFAULT ''"),
+        ("context", "VARCHAR(255) NULL"),
         ("is_active", "BOOLEAN NOT NULL DEFAULT 1"),
         ("created_at", "DATETIME NULL"),
         ("revoked_at", "DATETIME NULL"),
@@ -30,6 +31,7 @@ MYSQL_COLUMN_MIGRATIONS = {
         ("favicon_path", "VARCHAR(500) NULL"),
         ("scrape_rate_limit_per_minute", "INT NOT NULL DEFAULT 30"),
         ("playground_rate_limit_per_minute", "INT NOT NULL DEFAULT 10"),
+        ("default_search_provider", "VARCHAR(20) NOT NULL DEFAULT 'serper'"),
         ("updated_at", "DATETIME NULL"),
     ],
     "blocked_ips": [
@@ -142,6 +144,7 @@ POSTGRES_COLUMN_MIGRATIONS = {
         ("label", "VARCHAR(255)"),
         ("key_hash", "VARCHAR(64) NOT NULL DEFAULT ''"),
         ("prefix", "VARCHAR(16) NOT NULL DEFAULT ''"),
+        ("context", "VARCHAR(255)"),
         ("is_active", "BOOLEAN NOT NULL DEFAULT TRUE"),
         ("created_at", "TIMESTAMP"),
         ("revoked_at", "TIMESTAMP"),
@@ -162,6 +165,7 @@ POSTGRES_COLUMN_MIGRATIONS = {
         ("favicon_path", "VARCHAR(500)"),
         ("scrape_rate_limit_per_minute", "INTEGER NOT NULL DEFAULT 30"),
         ("playground_rate_limit_per_minute", "INTEGER NOT NULL DEFAULT 10"),
+        ("default_search_provider", "VARCHAR(20) NOT NULL DEFAULT 'serper'"),
         ("updated_at", "TIMESTAMP"),
     ],
     "blocked_ips": [
