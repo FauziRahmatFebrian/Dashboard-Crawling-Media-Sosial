@@ -94,7 +94,7 @@ $(function () {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`,
+          "X-API-Key": apiKey,
         },
         body: JSON.stringify(searchPayload),
       });
@@ -156,7 +156,7 @@ $(function () {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`,
+          "X-API-Key": apiKey,
         },
         body: JSON.stringify({ url }),
       });
@@ -269,7 +269,7 @@ $(function () {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`,
+          "X-API-Key": apiKey,
         },
         body: JSON.stringify({ platform, tipe, username, limit_count }),
       });

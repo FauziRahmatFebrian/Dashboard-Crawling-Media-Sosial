@@ -43,3 +43,12 @@ async def delete_key(payload: ApiKeyDeleteRequest, db: AsyncSession = Depends(ge
     if not deleted:
         raise HTTPException(status_code=404, detail="Key not found")
     return {"deleted": True, "api_key": payload.api_key}
+
+
+@router.delete("/{key_id}")
+async def delete_key_by_id(key_id: int, db: AsyncSession = Depends(get_db)):
+    deleted = await api_keys_service.delete_api_key(db, key_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Key not found")
+    return {"deleted": True, "id": key_id}
+

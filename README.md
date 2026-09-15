@@ -5,7 +5,7 @@
 1. Ekstraksi otomatis: `title`, `content` (teks bersih), `published_at`, `updated_at`.
    - Artikel/berita: `trafilatura` atas HTML statis, dengan fallback bertingkat — kalau konten kosong/tipis (situs JS-heavy), otomatis render pakai Playwright lalu coba ekstrak ulang, dan sebagai upaya terakhir membaca teks lintas shadow DOM (untuk situs berbasis web component seperti MSN).
    - Media sosial: `Playwright` (render JS) + fallback meta tag Open Graph.
-2. REST API (`/scrape`) dikonfigurasi via `.env`, hanya butuh parameter `url` + header `Authorization: Bearer <api key>`.
+2. REST API (`/scrape`) dikonfigurasi via `.env`, hanya butuh parameter `url` + header `X-API-Key: <api key>`.
 3. Panel admin (login, sidebar + topbar, tema terang) untuk:
    - **Dashboard** — kartu Total Sx`can/Sukses/Gagal + grafik total hit per hari (filter rentang tanggal).
    - **Playground** — uji `POST /scrape` langsung pakai API key sungguhan, sama seperti pemanggilan dari luar.
@@ -89,7 +89,7 @@ Login di `/admin/login` dengan akun dari `admin_users` (default: `SUPERADMIN_EMA
 
 ## Manajemen API Key via Postman
 
-Selain lewat panel admin, API key juga bisa dikelola lewat endpoint JSON — cocok untuk Postman. Semua endpoint ini butuh header `Authorization: Bearer <generate key secret>`, nilainya sama dengan `GENERATE_KEY_SECRET` di `.env` (bukan API key hasil generate — ini secret terpisah khusus untuk mengelola key).
+Selain lewat panel admin, API key juga bisa dikelola lewat endpoint JSON — cocok untuk Postman atau IAM. Semua endpoint ini butuh header `Authorization: Bearer <generate key secret>`, nilainya sama dengan `GENERATE_KEY_SECRET` di `.env` (bukan API key hasil generate — ini secret terpisah khusus untuk mengelola key).
 
 | Aksi | Method & Path | Body |
 |---|---|---|
@@ -104,12 +104,12 @@ Response `POST /api/generate/keys` menampilkan `api_key` mentah **hanya sekali**
 
 ## Endpoint Scrape
 
-`POST /scrape` butuh header `Authorization: Bearer <api key hasil generate>`.
+`POST /scrape` butuh header `X-API-Key: <api key hasil generate>`.
 
 ```bash
 curl -X POST http://127.0.0.1:8088/scrape \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer sk_xxx" \
+  -H "X-API-Key: sk_xxx" \
   -d "{\"url\": \"https://contoh.com/artikel\"}"
 ```
 
@@ -140,7 +140,7 @@ app/
   db_migrate.py        Migrasi ringan: ALTER TABLE kolom baru saat startup
   models.py            ApiKey, AdminUser, ScrapeLog, SiteSetting, BlockedIp
   schemas.py           Pydantic request/response schema
-  auth.py              Auth Authorization: Bearer (consume) & generate-secret (Postman)
+  auth.py              Auth X-API-Key header (consume) & generate-secret (Postman)
   session_auth.py       Auth session cookie (panel admin)
   security.py           Hash & verify password (bcrypt)
   browser_manager.py    Singleton browser Playwright
