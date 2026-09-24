@@ -1,7 +1,9 @@
 import asyncio
 import concurrent.futures
+import glob
 import json
 import os
+import shutil
 import sys
 import traceback
 import httpx
@@ -82,6 +84,28 @@ async def fetch_html(url: str, timeout: int = 25) -> str:
         return resp.text
 
 
+def _get_chrome_executable() -> str | None:
+    # 1. Custom env var
+    for env_var in ("CHROME_BIN", "BROWSER_EXECUTABLE_PATH"):
+        val = os.getenv(env_var)
+        if val and os.path.exists(val):
+            return val
+
+    # 2. Check system PATH
+    for name in ("google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"):
+        path = shutil.which(name)
+        if path:
+            return path
+
+    # 3. Check Playwright's bundled chromium on Linux as fallback
+    if sys.platform != "win32":
+        candidates = glob.glob("/ms-playwright/chromium-*/chrome-linux/chrome")
+        if candidates and os.path.exists(candidates[0]):
+            return candidates[0]
+
+    return None
+
+
 def _run_nodriver_sync(url: str, wait_seconds: int) -> str:
     """
     Dijalankan di thread terpisah dengan event loop baru (asyncio.run).
@@ -90,9 +114,13 @@ def _run_nodriver_sync(url: str, wait_seconds: int) -> str:
     """
     display = None
     if sys.platform != "win32":
-        from pyvirtualdisplay import Display
-        display = Display(visible=0, size=(1920, 1080))
-        display.start()
+        try:
+            from pyvirtualdisplay import Display
+            display = Display(visible=0, size=(1920, 1080))
+            display.start()
+        except Exception as disp_err:
+            print(f"[!] Warning: pyvirtualdisplay/Xvfb error: {disp_err}")
+            display = None
 
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
@@ -100,14 +128,21 @@ def _run_nodriver_sync(url: str, wait_seconds: int) -> str:
     async def _inner():
         browser = None
         try:
-            browser = await uc.start(
-                headless=False,
-                no_sandbox=True,
-                browser_args=[
+            chrome_path = _get_chrome_executable()
+            start_kwargs = {
+                "headless": False if (display is not None or sys.platform == "win32") else True,
+                "sandbox": False,
+                "browser_args": [
                     "--window-size=1920,1080",
                     "--disable-dev-shm-usage",
+                    "--no-sandbox",
+                    "--disable-gpu",
                 ],
-            )
+            }
+            if chrome_path:
+                start_kwargs["browser_executable_path"] = chrome_path
+
+            browser = await uc.start(**start_kwargs)
             page = await browser.get(url)
 
             max_wait = max(wait_seconds, 25)
@@ -135,7 +170,11 @@ def _run_nodriver_sync(url: str, wait_seconds: int) -> str:
         return asyncio.run(_inner())
     finally:
         if display is not None:
-            display.stop()
+            try:
+                display.stop()
+            except Exception:
+                pass
+
 
 async def fetch_html_via_nodriver(url: str, timeout: int = 25, wait_seconds: int = 8) -> str:
     loop = asyncio.get_event_loop()
