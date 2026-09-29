@@ -1,0 +1,178 @@
+stages:
+  - build-dev
+  - publish-dev
+  - build-prod
+  - publish-prod
+
+variables:
+  DOCKER_DRIVER: overlay2
+  IMAGE_TAG: $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG
+
+  COMPOSE_HTTP_TIMEOUT: "600"
+  DOCKER_CLIENT_TIMEOUT: "600"
+
+  DOCKER_HOST: tcp://docker:2375
+  DOCKER_TLS_CERTDIR: ""
+
+default:
+  image: docker:24.0.5
+  services:
+    - docker:24.0.5-dind
+  tags:
+    - dev-docker
+
+# ============================================
+# DEV DEPLOYMENT (triggered by 'dev' branch)
+# ============================================
+
+.before-script-dev: &before-script-dev
+  before_script:
+    - apk add --no-cache docker-cli-compose docker-compose openssh-client bash
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin $CI_REGISTRY
+    - echo "$DEV_ENV_FILE" > .env
+    - echo "CI_REGISTRY_IMAGE=$CI_REGISTRY_IMAGE" >> .env
+    - echo "CI_COMMIT_REF_SLUG=$CI_COMMIT_REF_SLUG" >> .env
+
+.build-dev-template: &build-dev-template
+  <<: *before-script-dev
+  stage: build-dev
+  script:
+    - docker compose build $SERVICE_NAME || docker-compose build $SERVICE_NAME
+    - docker compose push $SERVICE_NAME || docker-compose push $SERVICE_NAME
+    - echo "$SERVICE_NAME built" > build_${SERVICE_NAME}.txt
+  artifacts:
+    paths:
+      - build_${SERVICE_NAME}.txt
+    expire_in: 1 hour
+
+build-app-dev:
+  <<: *build-dev-template
+  variables:
+    SERVICE_NAME: app
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "push"'
+      changes:
+        - docker-compose.yml
+        - .gitlab-ci.yml
+        - Dockerfile
+        - requirements.txt
+        - app/**/*
+
+publish-dev:
+  <<: *before-script-dev
+  stage: publish-dev
+  needs:
+    - job: build-app-dev
+      artifacts: true
+      optional: true
+  script:
+    - mkdir -p ~/.ssh
+    - echo "$DEV_SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - TARGET_HOST="$DEV_VPS_HOST"
+    - TARGET_USER="$DEV_VPS_USER"
+    - TARGET_DIR="/home/$TARGET_USER/odeva-crawler"
+    - ssh-keyscan -H $TARGET_HOST >> ~/.ssh/known_hosts
+    - >
+      if ls build_*.txt 1> /dev/null 2>&1; then
+        echo "Build artifacts found, starting publish to DEV..."
+        ssh $TARGET_USER@$TARGET_HOST "mkdir -p $TARGET_DIR"
+        scp docker-compose.yml $TARGET_USER@$TARGET_HOST:$TARGET_DIR/
+        scp .env $TARGET_USER@$TARGET_HOST:$TARGET_DIR/.env
+        ssh $TARGET_USER@$TARGET_HOST "echo $CI_REGISTRY_PASSWORD | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin"
+        ssh $TARGET_USER@$TARGET_HOST "
+          set -e
+          cd $TARGET_DIR
+          if docker compose version > /dev/null 2>&1; then
+            DOCKER_CMD=\"docker compose\"
+          else
+            DOCKER_CMD=\"docker-compose\"
+          fi
+          \$DOCKER_CMD pull
+          \$DOCKER_CMD up -d --remove-orphans
+          docker image prune -f
+        "
+      else
+        echo "No build artifacts found, skipping publish."
+      fi
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev" && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web")'
+
+# ============================================
+# PROD DEPLOYMENT (triggered by 'main' branch)
+# ============================================
+
+.before-script-prod: &before-script-prod
+  before_script:
+    - apk add --no-cache docker-cli-compose docker-compose openssh-client bash
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin $CI_REGISTRY
+    - echo "$PROD_ENV_FILE" > .env
+    - echo "CI_REGISTRY_IMAGE=$CI_REGISTRY_IMAGE" >> .env
+    - echo "CI_COMMIT_REF_SLUG=$CI_COMMIT_REF_SLUG" >> .env
+
+.build-prod-template: &build-prod-template
+  <<: *before-script-prod
+  stage: build-prod
+  script:
+    - docker compose build $SERVICE_NAME || docker-compose build $SERVICE_NAME
+    - docker compose push $SERVICE_NAME || docker-compose push $SERVICE_NAME
+    - echo "$SERVICE_NAME built" > build_${SERVICE_NAME}.txt
+  artifacts:
+    paths:
+      - build_${SERVICE_NAME}.txt
+    expire_in: 1 hour
+
+build-app-prod:
+  <<: *build-prod-template
+  variables:
+    SERVICE_NAME: app
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+      changes:
+        - docker-compose.yml
+        - .gitlab-ci.yml
+        - Dockerfile
+        - requirements.txt
+        - app/**/*
+
+publish-prod:
+  <<: *before-script-prod
+  stage: publish-prod
+  needs:
+    - job: build-app-prod
+      artifacts: true
+      optional: true
+  script:
+    - mkdir -p ~/.ssh
+    - echo "$PROD_SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - TARGET_HOST="$PROD_VPS_HOST"
+    - TARGET_USER="$PROD_VPS_USER"
+    - TARGET_DIR="/home/$TARGET_USER/odeva-crawler"
+    - ssh-keyscan -H $TARGET_HOST >> ~/.ssh/known_hosts
+    - >
+      if ls build_*.txt 1> /dev/null 2>&1; then
+        echo "Build artifacts found, starting publish to PROD..."
+        ssh $TARGET_USER@$TARGET_HOST "mkdir -p $TARGET_DIR"
+        scp docker-compose.yml $TARGET_USER@$TARGET_HOST:$TARGET_DIR/
+        scp .env $TARGET_USER@$TARGET_HOST:$TARGET_DIR/.env
+        ssh $TARGET_USER@$TARGET_HOST "echo $CI_REGISTRY_PASSWORD | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin"
+        ssh $TARGET_USER@$TARGET_HOST "
+          set -e
+          cd $TARGET_DIR
+          if docker compose version > /dev/null 2>&1; then
+            DOCKER_CMD=\"docker compose\"
+          else
+            DOCKER_CMD=\"docker-compose\"
+          fi
+          \$DOCKER_CMD pull
+          \$DOCKER_CMD up -d --remove-orphans
+          docker image prune -f
+        "
+      else
+        echo "No build artifacts found, skipping publish."
+      fi
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web")'
