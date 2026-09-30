@@ -90,6 +90,7 @@ publish-dev:
             DOCKER_CMD=\"docker-compose\"
           fi
           \$DOCKER_CMD pull
+          docker network create odeva-shared-net 2>/dev/null || true
           \$DOCKER_CMD up -d --remove-orphans
           docker image prune -f
         "
@@ -168,6 +169,7 @@ publish-prod:
             DOCKER_CMD=\"docker-compose\"
           fi
           \$DOCKER_CMD pull
+          docker network create odeva-shared-net 2>/dev/null || true
           \$DOCKER_CMD up -d --remove-orphans
           docker image prune -f
         "

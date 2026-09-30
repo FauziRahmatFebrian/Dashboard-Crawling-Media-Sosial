@@ -34,8 +34,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      - default
+      - odeva-shared-net
 
 volumes:
   pgdata:
   uploads:
   cookies:
+
+networks:
+  default:
+    driver: bridge
+  odeva-shared-net:
+    name: odeva-shared-net
+    external: true
