@@ -19,6 +19,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - crawler-network
 
   app:
     build: .
@@ -35,7 +37,7 @@ services:
       db:
         condition: service_healthy
     networks:
-      - default
+      - crawler-network
       - odeva-shared-net
 
 volumes:
@@ -44,7 +46,8 @@ volumes:
   cookies:
 
 networks:
-  default:
+  crawler-network:
+    name: odeva-crawler-network
     driver: bridge
   odeva-shared-net:
     name: odeva-shared-net
