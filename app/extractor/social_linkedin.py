@@ -106,15 +106,17 @@ def parse_netscape_or_json_cookies(file_path: str):
 
 
 def filter_essential_cookies(cookies: list) -> list:
-    """Filter to essential LinkedIn session and recognition cookies."""
-    allowed = {
-        "li_at", "JSESSIONID", "bcookie", "bscookie", "liap", "lang", "timezone",
-        "lidc", "li_theme", "li_theme_set", "li_sugr", "dfpfpt"
-    }
+    """Sanitize and return all valid LinkedIn cookies for Playwright."""
     filtered = []
     for c in cookies:
-        if c["name"] in allowed:
-            filtered.append(c)
+        cookie = dict(c)
+        domain = cookie.get("domain", "")
+        if "linkedin.com" in domain or not domain:
+            cookie["domain"] = ".linkedin.com"
+        if cookie.get("sameSite") == "None" and not cookie.get("secure"):
+            cookie["secure"] = True
+        if cookie.get("name") and cookie.get("value") is not None:
+            filtered.append(cookie)
     return filtered
 
 
@@ -125,6 +127,9 @@ def check_authwall_or_login(page) -> bool:
         "/uas/login",
         "/checkpoint/lg/login",
         "/checkpoint/challenge",
+        "/checkpoint",
+        "/login",
+        "/signup",
     ]
     for p in auth_patterns:
         if p in url:
@@ -132,11 +137,20 @@ def check_authwall_or_login(page) -> bool:
 
     try:
         title = (page.title() or "").lower()
-        if any(b in title for b in ["daftar | linkedin", "sign up | linkedin", "join linkedin | linkedin", "log in | linkedin"]):
-            # Confirm if canonical points to authwall
-            canonical = page.evaluate("() => document.querySelector('link[rel=\"canonical\"]')?.href || ''").lower()
-            if "authwall" in canonical or "login" in canonical:
-                return True
+        if any(b in title for b in [
+            "daftar | linkedin", "sign up", "join linkedin", "log in", 
+            "login | linkedin", "masuk | linkedin", "checkpoint", "security verification", "verifikasi"
+        ]):
+            return True
+
+        body_text = page.evaluate("() => (document.body ? document.body.innerText : '').slice(0, 3000)").lower()
+        if any(m in body_text for m in [
+            "sign in to view", "sign in to see", "join linkedin to see",
+            "masuk untuk melihat", "security check", "verify your identity",
+            "verifikasi identitas", "let's do a quick security check",
+            "quick security check", "unusual activity detected", "bergabung dengan linkedin"
+        ]):
+            return True
     except Exception:
         pass
 
@@ -275,16 +289,22 @@ def extract_linkedin_profile_data(page, base_url: str):
             let name = textOf('h1.top-card-layout__title') ||
                        textOf('h1.top-card__title') ||
                        textOf('section.top-card-layout h1') ||
+                       textOf('.pv-text-details__left-panel h1') ||
                        textOf('h1.inline.t-24.v-align-middle.break-words') ||
                        textOf('h1.text-heading-xlarge') ||
-                       textOf('section.artdeco-card h1');
+                       textOf('section.artdeco-card h1') ||
+                       textOf('.pv-top-card--list h1') ||
+                       textOf('.pv-top-card h1') ||
+                       textOf('main h1');
 
             // Headline
             let headline = textOf('.top-card-layout__headline') ||
                            textOf('h2.top-card-layout__headline') ||
+                           textOf('.pv-text-details__left-panel .text-body-medium') ||
                            textOf('.text-body-medium.break-words') ||
                            textOf('[data-generated-suggestion-target]') ||
-                           textOf('div.ph5 .text-body-medium');
+                           textOf('div.ph5 .text-body-medium') ||
+                           textOf('.pv-top-card .text-body-medium');
 
             // Location
             let location = textOf('.top-card-layout__first-subline') ||
@@ -901,7 +921,14 @@ def scrape_linkedin_profile_sync(
                 try:
                     if tipe.lower() == "profile":
                         page.goto(base_profile_url, wait_until="domcontentloaded", timeout=25000)
-                        time.sleep(2.5)
+                        try:
+                            page.wait_for_selector(
+                                'h1, .top-card-layout__title, .text-heading-xlarge, .pv-top-card, .authwall-join-form, #checkpoint_header',
+                                timeout=8000
+                            )
+                        except Exception:
+                            pass
+                        time.sleep(1.5)
 
                         if check_authwall_or_login(page):
                             browser.close()
@@ -1042,14 +1069,17 @@ def scrape_linkedin_profile_sync(
     # 3. If guest mode hits authwall and proxies exist, retry guest mode with proxy.
     # =========================================================================
 
+    logged_in_err = None
     # Attempt 1: Logged-in mode (only if li_at is present)
     if has_li_at and essential_cookies:
-        print("[LinkedIn Scraper] Attempting with authenticated session (li_at present)...")
-        data, err = run_browser_session(mode="logged_in", use_proxy=False)
+        use_prx = bool(proxies)
+        print(f"[LinkedIn Scraper] Attempting with authenticated session (li_at present, proxy={use_prx})...")
+        data, err = run_browser_session(mode="logged_in", use_proxy=use_prx)
         if data:
             return data, None
         if err == "not_found":
             return None, "Account / profile not found on LinkedIn"
+        logged_in_err = err
         print(f"[LinkedIn Scraper] Logged-in attempt resulted in '{err}'. Falling back to stealth guest mode...")
 
     # Attempt 2: Stealth Guest mode (direct connection)
@@ -1061,7 +1091,7 @@ def scrape_linkedin_profile_sync(
         return None, "Account / profile not found on LinkedIn"
 
     # Attempt 3: Stealth Guest mode with Proxy (if proxies are configured)
-    if proxies and (err == "authwall" or (err and ("net::" in err or "timeout" in err.lower()))):
+    if proxies and (err == "authwall" or err == "no_data_parsed" or (err and ("net::" in err or "timeout" in err.lower()))):
         print("[LinkedIn Scraper] Retrying stealth guest mode with proxy...")
         data, err = run_browser_session(mode="guest", use_proxy=True)
         if data:
@@ -1069,10 +1099,13 @@ def scrape_linkedin_profile_sync(
         if err == "not_found":
             return None, "Account / profile not found on LinkedIn"
 
-    if err == "authwall":
-        return None, "Akses ke profil ini memerlukan autentikasi login (authwall). Pastikan mengunggah cookie LinkedIn yang berisi token session 'li_at' yang aktif."
+    if err == "authwall" or logged_in_err == "authwall":
+        return None, (
+            "Akses ke profil ini memerlukan autentikasi login (authwall) atau cookies LinkedIn Anda terkena checkpoint/challenge. "
+            "Pastikan akun LinkedIn tidak terkunci/minta verifikasi dan unggah cookie 'li_at' yang aktif (sangat disarankan gunakan Residential Proxy)."
+        )
 
     if err == "no_data_parsed":
         return None, "Could not parse LinkedIn profile details (DOM changed or page not fully loaded)"
 
-    return None, err or "Failed to extract LinkedIn profile."
+    return None, err or logged_in_err or "Failed to extract LinkedIn profile."
