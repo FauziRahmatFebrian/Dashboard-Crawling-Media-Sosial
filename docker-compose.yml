@@ -1,49 +1,58 @@
-name: crawling-odeva
+name: odeva-crawler
 
 services:
   db:
     image: postgres:16-alpine
-    container_name: crawling-odeva-db
+    container_name: odeva-crawler-db
     restart: unless-stopped
-    env_file: .env.docker
+    env_file: .env
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-odeva_crawler}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
     ports:
-      - "5434:5432"
+      - "${POSTGRES_PORT:-5434}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_DATABASE:-odeva_crawler}"]
       interval: 5s
       timeout: 5s
       retries: 10
-
-  pgadmin:
-    image: dpage/pgadmin4:8.12
-    container_name: crawling-odeva-pgadmin
-    restart: unless-stopped
-    env_file: .env.docker
-    environment:
-      PGADMIN_CONFIG_SERVER_MODE: "False"
-    ports:
-      - "5050:80"
-    volumes:
-      - pgadmin-data:/var/lib/pgadmin
-    depends_on:
-      - db
+    networks:
+      - crawler-network
 
   app:
     build: .
-    container_name: crawling-odeva-app
+    image: ${CI_REGISTRY_IMAGE}/app:${CI_COMMIT_REF_SLUG}
+    container_name: odeva-crawler-app
     restart: unless-stopped
-    env_file: .env.docker
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    env_file: .env
     ports:
-      - "8088:8000"
+      - "${APP_PORT:-8088}:8000"
     volumes:
-      - .:/app
-      - ./cookies:/app/cookies
+      - uploads:/app/app/static/uploads
+      - cookies:/app/cookies
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      - crawler-network
+      - odeva-shared-net
 
 volumes:
   pgdata:
-  pgadmin-data:
+  uploads:
+  cookies:
+
+networks:
+  crawler-network:
+    name: odeva-crawler-network
+    driver: bridge
+  odeva-shared-net:
+    name: odeva-shared-net
+    external: true
