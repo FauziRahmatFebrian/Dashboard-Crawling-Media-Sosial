@@ -24,7 +24,7 @@ services:
 
   app:
     build: .
-    image: ${CI_REGISTRY_IMAGE}/app:${CI_COMMIT_REF_SLUG}
+    image: ${CI_REGISTRY_IMAGE:-odeva-crawler}/app:${CI_COMMIT_REF_SLUG:-latest}
     container_name: odeva-crawler-app
     restart: unless-stopped
     ulimits:
