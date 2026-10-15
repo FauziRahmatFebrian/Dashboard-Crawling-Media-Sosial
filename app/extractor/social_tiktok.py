@@ -74,6 +74,7 @@ def scrape_tiktok_profile_sync(
         proxy = random.choice(proxies) if (use_proxy and proxies) else None
 
         try:
+            os.makedirs("/tmp", exist_ok=True)
             with sync_playwright() as p:
                 browser = p.chromium.launch(
                     headless=headless,

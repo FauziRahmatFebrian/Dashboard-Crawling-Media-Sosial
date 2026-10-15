@@ -147,6 +147,7 @@ def scrape_facebook_profile_sync(target_url: str, cookie_file: str, proxies: lis
         proxy = random.choice(proxies) if (use_proxy and proxies) else None
         
         try:
+            os.makedirs("/tmp", exist_ok=True)
             with sync_playwright() as p:
                 browser = p.chromium.launch(headless=headless)
                 context_kwargs = {"user_agent": USER_AGENT, "viewport": {"width": 1280, "height": 900}}

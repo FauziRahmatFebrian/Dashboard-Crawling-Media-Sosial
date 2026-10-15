@@ -19,6 +19,8 @@ async def get_browser():
                         await _playwright.stop()
                     except Exception:
                         pass
+                import os
+                os.makedirs("/tmp", exist_ok=True)
                 _playwright = await async_playwright().start()
                 _browser = await _playwright.chromium.launch(
                     headless=settings.playwright_headless,

@@ -248,6 +248,7 @@ def scrape_instagram_profile_sync(target_url: str, cookie_file: str, proxies: li
         proxy = random.choice(proxies) if (use_proxy and proxies) else None
         
         try:
+            os.makedirs("/tmp", exist_ok=True)
             with sync_playwright() as p:
                 browser = p.chromium.launch(
                     headless=headless,

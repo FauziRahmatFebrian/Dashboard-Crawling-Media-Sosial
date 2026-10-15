@@ -28,6 +28,15 @@ DOCS_ALLOWED_OPERATIONS = {
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import os
+    try:
+        os.makedirs("/tmp", exist_ok=True)
+        try:
+            os.chmod("/tmp", 0o1777)
+        except Exception:
+            pass
+    except Exception:
+        pass
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     await migrate_existing_columns()
