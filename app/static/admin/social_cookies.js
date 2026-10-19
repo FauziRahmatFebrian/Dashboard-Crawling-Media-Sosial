@@ -26,6 +26,7 @@ $(function () {
           if (row.last_response) {
             html += `<button class="icon-btn icon-btn-accent" title="Last Response" onclick="showCookieResponse(${row.id})">${ICONS.eye}</button>`;
           }
+          html += `<button class="icon-btn ${row.status === 'active' ? 'icon-btn-accent' : ''}" title="${row.status === 'active' ? 'Deactivate' : 'Activate'}" onclick="toggleCookie(${row.id})">${ICONS.power}</button>`;
           html += `<button class="icon-btn icon-btn-danger" title="Delete" onclick="deleteCookie(${row.id})">${ICONS.trash}</button>`;
           html += "</div>";
           return html;
@@ -98,6 +99,17 @@ $(function () {
       showToast("Cookie deleted");
     } else {
       showToast("Failed to delete cookie", true);
+    }
+  };
+
+  // Handle Toggle Active/Expired
+  window.toggleCookie = async (id) => {
+    const res = await adminFetch(`/admin/data/social-cookies/${id}/toggle`, { method: "POST" });
+    if (res.ok) {
+      table.ajax.reload(null, false);
+      showToast("Cookie status updated");
+    } else {
+      showToast("Failed to update cookie status", true);
     }
   };
 });

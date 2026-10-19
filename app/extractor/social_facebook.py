@@ -21,28 +21,10 @@ ABOUT_TAB_URLS = {
 
 NOISE_PATTERNS = [re.compile(r"^Dibagikan kepada"), re.compile(r"^Edit ")]
 
+from app.services.cookie_utils import parse_social_cookies
+
 def parse_netscape_cookies(file_path):
-    cookies = []
-    if not os.path.exists(file_path):
-        return cookies
-    with open(file_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if not line.strip() or line.startswith("#"):
-                continue
-            parts = line.strip().split("\t")
-            if len(parts) < 7:
-                continue
-            cookie = {
-                "domain": parts[0],
-                "path": parts[2],
-                "secure": parts[3].upper() == "TRUE",
-                "name": parts[5],
-                "value": parts[6],
-            }
-            expires = int(parts[4])
-            if expires > 0:
-                cookie["expires"] = expires
-            cookies.append(cookie)
+    cookies, _ = parse_social_cookies(file_path, "facebook")
     return cookies
 
 def is_noise(text):
@@ -50,31 +32,46 @@ def is_noise(text):
 
 def extract_profile_name(page):
     try:
-        dom_result = page.evaluate('''() => {
-            const followersA = document.querySelector('a[href*="/followers/"]');
-            if (!followersA) return null;
-            let container = followersA.closest('div');
-            for (let i = 0; i < 6 && container; i++) {
-                container = container.parentElement;
+        name = page.evaluate('''() => {
+            // 1. Direct h1 tag (standard for modern FB pages and personal profiles)
+            const h1 = document.querySelector('div[role="main"] h1, div[data-pagelet="ProfileTilesFeed"] h1, h1');
+            if (h1 && h1.innerText.trim()) {
+                const text = h1.innerText.trim().split('\\n')[0].trim();
+                if (text && text.length >= 2 && text.length <= 80 && !text.toLowerCase().includes('facebook')) {
+                    return text;
+                }
             }
-            if (!container) return null;
-            const skip = new Set(['Bagikan pendapat...', 'Dasbor', 'Edit', 'Edit profil', 'Lihat rekomendasi']);
-            const lines = container.innerText.split('\\n').map(s => s.trim()).filter(Boolean);
-            for (const line of lines) {
-                if (line.includes('pengikut') || line.includes('mengikuti')) continue;
-                if (skip.has(line)) continue;
-                if (line.length < 2 || line.length > 60) continue;
-                return line;
+            // 2. OpenGraph title
+            const ogTitle = document.querySelector('meta[property="og:title"]')?.content;
+            if (ogTitle && ogTitle.trim().toLowerCase() !== "facebook") {
+                const clean = ogTitle.replace(/\\s*\\|\\s*Facebook/gi, "").replace(/\\s*-\\s*Beranda\\s*\\|\\s*Facebook/gi, "").trim();
+                if (clean && clean.length >= 2) return clean;
+            }
+            // 3. Fallback to followers anchor container
+            const followersA = document.querySelector('a[href*="/followers/"]');
+            if (followersA) {
+                let container = followersA.closest('div');
+                for (let i = 0; i < 6 && container; i++) {
+                    container = container.parentElement;
+                }
+                if (container) {
+                    const skip = new Set(['Bagikan pendapat...', 'Dasbor', 'Edit', 'Edit profil', 'Lihat rekomendasi']);
+                    const lines = container.innerText.split('\\n').map(s => s.trim()).filter(Boolean);
+                    for (const line of lines) {
+                        if (line.includes('pengikut') || line.includes('mengikuti')) continue;
+                        if (skip.has(line)) continue;
+                        if (line.length >= 2 && line.length <= 60) return line;
+                    }
+                }
+            }
+            // 4. Page document title
+            if (document.title && !document.title.toLowerCase().startsWith("log in") && !document.title.toLowerCase().startsWith("masuk")) {
+                const parts = document.title.split('|')[0].split('-')[0].trim();
+                if (parts && parts.length >= 2 && !parts.toLowerCase().includes('facebook')) return parts;
             }
             return null;
         }''')
-        if dom_result: return dom_result
-    except Exception: pass
-
-    try:
-        og_title = page.evaluate("() => document.querySelector('meta[property=\"og:title\"]')?.content || null")
-        if og_title and og_title.strip().lower() != "facebook":
-            return og_title.replace(" | Facebook", "").strip()
+        if name: return name
     except Exception: pass
     return None
 
@@ -85,11 +82,30 @@ def extract_follow_counts(page):
                 const a = document.querySelector(selector);
                 if (!a) return null;
                 const strong = a.querySelector('strong');
-                return strong ? strong.innerText.trim() : null;
+                return strong ? strong.innerText.trim() : a.innerText.trim();
             }
+            // Also search in general text for followers/following count on Pages
+            let followers = parseCount('a[href*="/followers/"]');
+            let following = parseCount('a[href*="/following/"]');
+            
+            if (!followers || !following) {
+                const allLinks = Array.from(document.querySelectorAll('a, div[role="main"] span'));
+                for (const el of allLinks) {
+                    const txt = el.innerText || '';
+                    if (!followers && (txt.includes('pengikut') || txt.toLowerCase().includes('followers'))) {
+                        const m = txt.match(/([\\d.,]+[\\s]*(?:rb|jt|k|m|b)?)\\s*(?:pengikut|followers)/i);
+                        if (m) followers = m[1].trim();
+                    }
+                    if (!following && (txt.includes('mengikuti') || txt.toLowerCase().includes('following'))) {
+                        const m = txt.match(/([\\d.,]+[\\s]*(?:rb|jt|k|m|b)?)\\s*(?:mengikuti|following)/i);
+                        if (m) following = m[1].trim();
+                    }
+                }
+            }
+
             return {
-                followers: parseCount('a[href*="/followers/"]'),
-                following: parseCount('a[href*="/following/"]')
+                followers: followers,
+                following: following
             };
         }''')
     except Exception:
@@ -98,13 +114,26 @@ def extract_follow_counts(page):
 def extract_profile_photo_url(page):
     try:
         url = page.evaluate('''() => {
-            const labeledSvg = document.querySelector('svg[aria-label*="foto profil" i], svg[aria-label*="profile picture" i]');
-            if (labeledSvg) {
-                const img = labeledSvg.querySelector('image');
-                if (img) return img.getAttribute('xlink:href') || img.getAttribute('href');
+            const selectors = [
+                'svg[aria-label*="foto profil" i] image',
+                'svg[aria-label*="profile picture" i] image',
+                'div[aria-label*="foto profil" i] img',
+                'div[aria-label*="profile picture" i] img',
+                'div[role="main"] img[alt*="foto profil" i]',
+                'div[role="main"] img[alt*="profile picture" i]',
+                'div[data-pagelet="ProfileTilesFeed"] img',
+                'div[data-pagelet="ProfileHeader"] img',
+            ];
+            for (const sel of selectors) {
+                const el = document.querySelector(sel);
+                if (el) {
+                    const src = el.getAttribute('xlink:href') || el.getAttribute('href') || el.src;
+                    if (src && !src.startsWith('data:') && !src.includes('blank.gif')) return src;
+                }
             }
             const ogImage = document.querySelector('meta[property="og:image"]');
-            return ogImage ? ogImage.content : null;
+            if (ogImage && ogImage.content) return ogImage.content;
+            return null;
         }''')
         if url: return url
     except Exception: pass
@@ -196,19 +225,40 @@ def scrape_facebook_profile_sync(target_url: str, cookie_file: str, proxies: lis
                             "about_sections": {},
                         }
 
-                        for tab_label, url_suffix in ABOUT_TAB_URLS.items():
-                            tab_url = f"{base_profile_url}/{url_suffix}"
-                            try:
-                                page.goto(tab_url, wait_until="domcontentloaded", timeout=10000)
+                        # Extract About: visit main about page first
+                        about_url = f"{base_profile_url}/about"
+                        try:
+                            page.goto(about_url, wait_until="domcontentloaded", timeout=12000)
+                            time.sleep(1.0)
+                            if "login" not in page.url:
+                                all_about_sections = extract_sections(page)
+                                profile_data["about_overview"] = all_about_sections
+                                # Map into about_sections keys if found
+                                for sec in all_about_sections:
+                                    sec_title = sec.get("title", "").lower()
+                                    matched_key = "intro"
+                                    for k in ABOUT_TAB_URLS.keys():
+                                        if k in sec_title:
+                                            matched_key = k
+                                            break
+                                    if matched_key not in profile_data["about_sections"]:
+                                        profile_data["about_sections"][matched_key] = []
+                                    profile_data["about_sections"][matched_key].append(sec)
+                        except Exception:
+                            profile_data["about_overview"] = []
+
+                        # If empty, try top 2 essential tabs only (intro and contact info)
+                        if not profile_data.get("about_overview"):
+                            for tab_label in ["intro", "info_kontak"]:
+                                url_suffix = ABOUT_TAB_URLS.get(tab_label)
+                                if not url_suffix: continue
+                                tab_url = f"{base_profile_url}/{url_suffix}"
                                 try:
-                                    page.wait_for_selector("section[aria-labelledby]", timeout=1500)
+                                    page.goto(tab_url, wait_until="domcontentloaded", timeout=8000)
+                                    time.sleep(0.5)
+                                    profile_data["about_sections"][tab_label] = extract_sections(page)
                                 except Exception:
-                                    pass
-                                
-                                time.sleep(0.3) 
-                                profile_data["about_sections"][tab_label] = extract_sections(page)
-                            except Exception:
-                                profile_data["about_sections"][tab_label] = []
+                                    profile_data["about_sections"][tab_label] = []
 
                         browser.close()
                         return profile_data, None

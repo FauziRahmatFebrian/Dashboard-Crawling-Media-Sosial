@@ -22,31 +22,10 @@ Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3] });
 Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en', 'id'] });
 """
 
+from app.services.cookie_utils import parse_social_cookies
+
 def parse_netscape_cookies(file_path):
-    cookies = []
-    if not os.path.exists(file_path):
-        return cookies
-    with open(file_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if not line.strip() or line.startswith("#"):
-                continue
-            parts = line.strip().split("\t")
-            if len(parts) < 7:
-                continue
-            domain = parts[0]
-            if not domain.startswith(".") and "tiktok.com" in domain:
-                domain = "." + domain
-            cookie = {
-                "domain": domain,
-                "path": parts[2],
-                "secure": parts[3].upper() == "TRUE",
-                "name": parts[5],
-                "value": parts[6],
-            }
-            expires = int(parts[4])
-            if expires > 0:
-                cookie["expires"] = expires
-            cookies.append(cookie)
+    cookies, _ = parse_social_cookies(file_path, "tiktok")
     return cookies
 
 

@@ -186,6 +186,9 @@ $(function () {
   });
 
   $("#pgSocialPlatform").on("change", () => {
+    $("#pgSocialResultCard").hide();
+    $("#pgSocialJson").text("");
+    $("#pgStatus").text("");
     const platform = $("#pgSocialPlatform").val();
     let placeholderTxt = "Masukkan username atau URL...";
     

@@ -891,12 +891,14 @@ async def create_social_cookie(
     db: AsyncSession = Depends(get_db),
     _su: AdminUser = Depends(require_superadmin)
 ):
-    if not file.filename.endswith(".txt"):
-        raise HTTPException(status_code=400, detail="File harus berekstensi .txt")
+    fname = file.filename.lower()
+    if not (fname.endswith(".txt") or fname.endswith(".json")):
+        raise HTTPException(status_code=400, detail="File harus berekstensi .txt atau .json")
     
     COOKIES_DIR.mkdir(parents=True, exist_ok=True)
     
-    safe_filename = f"{tipe.lower().replace(' ', '_')}_{int(datetime.datetime.now().timestamp())}.txt"
+    ext = ".json" if fname.endswith(".json") else ".txt"
+    safe_filename = f"{tipe.lower().replace(' ', '_')}_{int(datetime.datetime.now().timestamp())}{ext}"
     file_path = COOKIES_DIR / safe_filename
     relative_path = f"cookies/{safe_filename}"
     
@@ -905,6 +907,23 @@ async def create_social_cookie(
 
     await cookie_service.create_cookie(db, tipe=tipe, file_path=relative_path)
     return {"status": "success", "message": "Cookie berhasil ditambahkan"}
+
+
+@router.post("/social-cookies/{cookie_id}/toggle")
+async def toggle_social_cookie(
+    cookie_id: int, 
+    db: AsyncSession = Depends(get_db), 
+    _su: AdminUser = Depends(require_superadmin)
+):
+    cookie = await cookie_service.get_cookie(db, cookie_id)
+    if not cookie:
+        raise HTTPException(status_code=404, detail="Cookie tidak ditemukan")
+    
+    cookie.status = "expired" if cookie.status == "active" else "active"
+    if cookie.status == "active":
+        cookie.last_response = f"Re-activated by admin at {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    await db.commit()
+    return {"status": "success", "new_status": cookie.status}
 
 
 @router.delete("/social-cookies/{cookie_id}")

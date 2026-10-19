@@ -9,28 +9,10 @@ USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 
 STOP_WORDS_AFTER_BIO = {"Follow", "Following", "Message", "Edit profile", "Requested"}
 
+from app.services.cookie_utils import parse_social_cookies
+
 def parse_netscape_cookies(file_path):
-    cookies = []
-    if not os.path.exists(file_path):
-        return cookies
-    with open(file_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if not line.strip() or line.startswith("#"):
-                continue
-            parts = line.strip().split("\t")
-            if len(parts) < 7:
-                continue
-            cookie = {
-                "domain": parts[0],
-                "path": parts[2],
-                "secure": parts[3].upper() == "TRUE",
-                "name": parts[5],
-                "value": parts[6],
-            }
-            expires = int(parts[4])
-            if expires > 0:
-                cookie["expires"] = expires
-            cookies.append(cookie)
+    cookies, _ = parse_social_cookies(file_path, "instagram")
     return cookies
 
 

@@ -124,12 +124,15 @@ async def scrape_social_media(
             elif platform == "tiktok":
                 target_url = f"https://www.tiktok.com/@{username_clean}"
 
-        cookie_record = (await db.execute(select(SocialMediaCookie).where(
+        # =========================================================================
+        # COOKIE POOL & AUTO-FAILOVER ROTATION
+        # Retrieve all active cookies for this platform and rotate through them.
+        # If a cookie is banned/expired/blocked, mark it and failover to the next.
+        # =========================================================================
+        cookie_records = (await db.execute(select(SocialMediaCookie).where(
             SocialMediaCookie.tipe.ilike(f"%{platform}%"), 
             SocialMediaCookie.status == "active"
-        ).order_by(SocialMediaCookie.id.desc()))).scalars().first()
-        
-        cookie_file_path = str(ROOT_DIR / cookie_record.file_path) if cookie_record else ""
+        ).order_by(SocialMediaCookie.id.asc()))).scalars().all()
 
         proxy_records = (await db.execute(select(Proxy).where(Proxy.status == "active"))).scalars().all()
         proxies = []
@@ -145,42 +148,82 @@ async def scrape_social_media(
 
         started = time.perf_counter()
         loop = asyncio.get_running_loop()
-        
-        if platform == "facebook":
-            profile_data, error = await loop.run_in_executor(
-                None, scrape_facebook_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
-            )
-        elif platform == "x":
-            profile_data, error = await loop.run_in_executor(
-                None, scrape_x_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
-            )
-        elif platform == "instagram":
-            profile_data, error = await loop.run_in_executor(
-                None, scrape_instagram_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
-            )
-        elif platform == "linkedin":
-            profile_data, error = await loop.run_in_executor(
-                None, scrape_linkedin_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
-            )
-        elif platform == "tiktok":
-            profile_data, error = await loop.run_in_executor(
-                None, scrape_tiktok_profile_sync, target_url, cookie_file_path, proxies, tipe, limit_count
-            )
+
+        import random
+        candidates = random.sample(cookie_records, len(cookie_records)) if cookie_records else []
+        if not candidates:
+            # If no active cookies found, allow guest mode attempt
+            candidates = [None]
+
+        profile_data = None
+        error = None
+        successful_cookie = None
+
+        for cand in candidates:
+            cand_path = str(ROOT_DIR / cand.file_path) if cand else ""
+            if cand and not (ROOT_DIR / cand.file_path).exists():
+                cand.status = "expired"
+                cand.last_response = "Cookie file not found on disk."
+                await db.commit()
+                continue
+
+            if platform == "facebook":
+                profile_data, error = await loop.run_in_executor(
+                    None, scrape_facebook_profile_sync, target_url, cand_path, proxies, tipe, limit_count
+                )
+            elif platform == "x":
+                profile_data, error = await loop.run_in_executor(
+                    None, scrape_x_profile_sync, target_url, cand_path, proxies, tipe, limit_count
+                )
+            elif platform == "instagram":
+                profile_data, error = await loop.run_in_executor(
+                    None, scrape_instagram_profile_sync, target_url, cand_path, proxies, tipe, limit_count
+                )
+            elif platform == "linkedin":
+                profile_data, error = await loop.run_in_executor(
+                    None, scrape_linkedin_profile_sync, target_url, cand_path, proxies, tipe, limit_count
+                )
+            elif platform == "tiktok":
+                profile_data, error = await loop.run_in_executor(
+                    None, scrape_tiktok_profile_sync, target_url, cand_path, proxies, tipe, limit_count
+                )
+
+            timestamp_str = time.strftime('%Y-%m-%d %H:%M:%S')
+
+            if profile_data:
+                successful_cookie = cand
+                if cand:
+                    cand.last_response = f"Successfully scraped at {timestamp_str}"
+                    await db.commit()
+                break
+
+            # Handle Cookie Expiration or Authwall
+            err_lower = (error or "").lower()
+            is_cookie_err = any(k in err_lower for k in [
+                "blocked_or_invalid_cookie", "authwall", "checkpoint", 
+                "redirected to login", "cookie error", "failed to load cookies",
+                "err_too_many_redirects", "challenge"
+            ])
+
+            if cand and is_cookie_err:
+                cand.status = "expired"
+                cand.last_response = f"Failed/Expired at {timestamp_str}: {error}"
+                await db.commit()
+                # Failover to next cookie in pool
+                continue
+
+            # If it's a target-specific error (not_found, suspended, private), no need to burn other cookies
+            if any(k in err_lower for k in ["not found", "not_found", "suspended", "does not exist", "doesn't exist"]):
+                break
 
         duration = round(time.perf_counter() - started, 3)
 
-        if error == "blocked_or_invalid_cookie" and cookie_record:
-            cookie_record.status = "expired"
-            cookie_record.last_response = "Redirected to login page. Cookie is likely expired or blocked."
-            await db.commit()
-
-        timestamp_str = time.strftime('%Y-%m-%d %H:%M:%S')
         if proxy_records:
             for p_rec in proxy_records:
                 if error:
-                    p_rec.last_response = f"Failed/Error at {timestamp_str}: {error}"
+                    p_rec.last_response = f"Result at {time.strftime('%Y-%m-%d %H:%M:%S')}: {error}"
                 else:
-                    p_rec.last_response = f"Successfully used at {timestamp_str}"
+                    p_rec.last_response = f"Successfully used at {time.strftime('%Y-%m-%d %H:%M:%S')}"
             await db.commit()
 
         if error or not profile_data:
@@ -191,9 +234,6 @@ async def scrape_social_media(
             db, platform=platform, tipe=tipe, username=username, limit_count=limit_count, status="success", duration=duration, ip=ip, 
             api_key_id=api_key.id, extraction_method="playwright", result_json=profile_data
         )
-        
-        cookie_record.last_response = f"Successfully scraped at {timestamp_str}"
-        await db.commit()
 
         return {"status": "success", "data": profile_data}
 
